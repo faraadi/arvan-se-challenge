@@ -10,7 +10,7 @@ Reference documentation for the capacity allocation backend (Arvan Cloud SE chal
 4. [`domain/resource-model.md`](domain/resource-model.md) — base units, integer accounting, capacity pools
 5. [`domain/product-and-contract-model.md`](domain/product-and-contract-model.md) — sales policy and quota semantics
 6. [`domain/invariants.md`](domain/invariants.md) — business invariants
-7. [`domain/lifecycle.md`](domain/lifecycle.md) — states, transitions, expiry, future extensions; Phase 2 in progress
+7. [`domain/lifecycle.md`](domain/lifecycle.md) — states, transitions, reservation mechanics, expiry, future extensions; Phase 2 in progress
 8. Design and architecture — `design/`
 9. Testing strategy — `testing/`
 10. Decision records — `decisions/`, created as decisions are approved

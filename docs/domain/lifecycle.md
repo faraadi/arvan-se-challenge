@@ -58,6 +58,35 @@ Business rejection is *persisted* (Rejected, with reasons). An infrastructure fa
 - Enforced two ways with the same guarded statement — **lazy check on read** and **periodic sweep** by the expiration worker — so enforcement is safe with multiple instances and after restarts.
 - Expired Requests remain queryable forever (history requirement).
 
+## Reservation mechanics
+
+### The Reservation guarantee
+
+While a Request is Reserved, its bundle quantities are:
+
+- **exclusive** — unavailable to every other customer; no other Request can reserve or allocate them
+- **bounded** — the hold ends at the latest at Expiry
+- **quota-counted** — toward the contract ceiling (`reserved` usage) and as an **Active Request** toward `maxPerCustomer`
+
+The guarantee covers **capacity**, not service creation: what the customer builds with the capacity afterwards is downstream and outside our boundary ([ADR 0003](../decisions/0003-services-are-not-modeled.md)).
+
+### The expiry race
+
+A customer may Confirm at 14:59.99 while the sweep runs at 15:00. Both transitions are guarded by the same status precondition, so **exactly one wins and the other no-ops** — the sweep silently, the customer deterministically (Confirm succeeds, or 409 carrying the new terminal status). The lazy check on read uses the same guard and joins the same race safely. No double effects, no manual arbitration.
+
+### Expiration after downtime
+
+After an outage, the sweep faces a backlog of stale Reserved Requests. It drains them in batches with the same guarded statement: requests that expired *during* the outage become Expired with their true deadlines, and their capacity and quota return immediately as Availability. Every drain is visible in the event log, so the recovery is explainable after the fact. Missed or repeated sweep runs are safe (invariant 12) — nothing needs manual cleanup.
+
+### Time & clocks
+
+> **Decision — time rules (project owner, 2026-11-29).** The expiry race and all time arithmetic are timezone-immune by construction:
+> 1. **All timestamps are absolute instants** — `timestamptz` in UTC, never naive local times; the database session timezone is pinned to UTC for deterministic rendering.
+> 2. **Expiry is evaluated by the database** — `expiry ≤ now()` runs in SQL against the DB clock. One clock authority: application instances with skewed clocks or different time zones decide nothing about correctness.
+> 3. **Clients send durations, never wall-clock times** — the API takes `holdTtlSeconds`; the system computes `expiry = now() + ttl` in the same clock domain.
+>
+> Follow-ups land in later topics: database schema (timestamptz columns, UTC session, `TZ=UTC` containers) and API (timestamps serialized as UTC RFC 3339).
+
 ## Future extension (designed, not in v1): releasing a Confirmed request
 
 `Confirmed → Released`: `allocated` −= q on capacity and quota, a new terminal status, one event; freed **Availability** is immediately re-reservable. Deferred because its trigger — the customer's service actually being torn down — comes from the downstream provisioning system, outside our boundary ([ADR 0003](../decisions/0003-services-are-not-modeled.md)); v1 has no inbound channel for it. The API sketch (an internal/provisioning-facing route) is designed in the API document. When implemented, the glossary **Release** generalizes to "returning reserved *or allocated* capacity."
