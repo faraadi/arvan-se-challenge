@@ -1,0 +1,11 @@
+# 0009 — Persisted rejection outcomes with structured reason codes
+
+**Status:** Accepted (project owner, 2026-11-29)
+
+**Context:** A well-formed submission can still fail any of the six submit gates. Three questions: which failures persist a Request (and consume the Idempotency Key) versus which are boundary validation; how a rejection is recorded; and what a Rejected Request stores.
+
+**Decision:** A well-formed submission — parses, correctly typed, references a real Product and Region — always produces a persisted outcome: Reserved, or Rejected with a structured reason code; each gate maps to one code, and the code set is pinned in the [product & contract model](../domain/product-and-contract-model.md) (for example `INSUFFICIENT_CAPACITY`, `QUOTA_CEILING_EXCEEDED`). Both outcomes consume the Idempotency Key: a replay returns the original outcome, and different terms require a new key. Payload-level problems — malformed body, unknown Product or Region reference, missing key, quantity below 1 — are boundary validation: no Request row, key untouched, never domain state. A Rejected Request stores no RequestResource rows (ADR 0005): it reserves nothing; its own row — product, region, quantity, reason code — records what was asked. `CAPACITY_POOL_MISSING` is a system misconfiguration to flag for operators, not a customer error.
+
+**Alternatives:** Persist only state-dependent rejections, treating static policy (increment, maxPerRequest) as transport validation (rejected: the static/stateful boundary leaks — a Product deactivated after the customer viewed the catalog is stateful — and near-identical refusals would land in different places). Persist nothing (rejected: Rejected is an approved state, and the challenge's tracking and explainability requirements favor visible outcomes with reasons).
+
+**Consequences:** "Previous requests" is a complete decision log; denied demand becomes visible data. Buggy automation can accumulate Rejected rows — mitigated by status filters, an API obligation. Reason-code wire names are pinned in the API contract. See [product & contract model](../domain/product-and-contract-model.md) and [failure & recovery](../domain/failure-and-recovery.md).

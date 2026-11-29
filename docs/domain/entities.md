@@ -1,6 +1,6 @@
 # Core Entities
 
-The entity model for the capacity allocation system, consistent with the [glossary](glossary.md) and ADRs [0001](../decisions/0001-bundle-based-products-resource-level-capacity.md), [0002](../decisions/0002-single-product-requests.md), [0003](../decisions/0003-services-are-not-modeled.md), [0004](../decisions/0004-inbound-only-integration.md). This is the business-level view: exact columns, constraints, and indexes are designed in the database schema document (design phase).
+The entity model for the capacity allocation system, consistent with the [glossary](glossary.md) and ADRs [0001](../decisions/0001-bundle-based-products-resource-level-capacity.md), [0002](../decisions/0002-single-product-requests.md), [0003](../decisions/0003-services-are-not-modeled.md), [0004](../decisions/0004-inbound-only-integration.md), [0005](../decisions/0005-millicore-cpu-and-stored-expansion-snapshot.md), [0006](../decisions/0006-quota-contract-semantics.md). This is the business-level view: exact columns, constraints, and indexes are designed in the database schema document (design phase).
 
 ## Catalog & capacity
 
@@ -17,14 +17,10 @@ A catalog entry ordered in units, governed by its **Sales Policy** (minimum incr
 One line of a Product's **Resource Bundle**: (product, resource, quantity consumed per product unit). A Product's bundle is the set of its lines — for example, VM-S = 2 vCPU + 4 GiB RAM + 50 GiB storage + 1 public IP.
 
 ### ProductOffering
-(product, region): marks a Product as sold in a Region. A Request is valid only if its Product is offered in its Region.
-
-> **Decision — explicit offering entity.** Chosen over a regions array on Product: referential integrity for request validation, and a natural extension point should product policy ever differ per region.
+(product, region): marks a Product as sold in a Region. A Request is valid only if its Product is offered in its Region. An explicit entity rather than a regions array on Product, for referential integrity in request validation and as a natural extension point should product policy ever differ per region.
 
 ### Capacity
-(resource, region): the accounting row. Holds `total` plus maintained counters `reserved` and `allocated`. **Availability** = total − reserved − allocated, and is advisory when read — the authoritative check happens inside the reservation transaction.
-
-> **Decision — maintained counters.** `reserved`/`allocated` are derived/maintained state: non-negativity and `reserved + allocated ≤ total` must hold as database constraints, and counters must be reconcilable against Request facts (reconciliation test required, per AGENTS.md §9).
+(resource, region): the accounting row — `total` plus maintained counters `reserved` and `allocated`. **Availability** = total − reserved − allocated, and is advisory when read — the authoritative check happens inside the reservation transaction. The counters are derived/maintained state: non-negativity and `reserved + allocated ≤ total` are enforced as database constraints, and the counters must stay reconcilable against Request facts — a reconciliation test is required (AGENTS.md §9, invariant 13).
 
 ## Customers & limits
 
@@ -47,15 +43,13 @@ A Customer's bid for `quantity` units of a single Product in one Region (ADR 000
 - status
 - **Idempotency Key** (unique per customer) plus payload hash — replays return the original outcome
 - **Expiry** timestamp for the Reservation
-- rejection reason, when the Request was rejected at submit time
+- structured rejection reason code (see [product & contract model](product-and-contract-model.md)), when the Request was rejected at submit time
 - created/updated timestamps
 
 All-or-nothing rule: reserving `quantity` units atomically reserves `quantity ×` each bundle resource, or nothing.
 
 ### RequestResource
-(request, resource, quantity = request.quantity × per-unit). The expansion snapshot of a Request's resource draw.
-
-> **Decision — store the snapshot (project owner, 2026-11-27).** The expansion is written once at request creation and is the source of truth for what a Reservation or Allocation owes. Release, expiry, and reconciliation read these rows directly instead of recomputing from the *current* bundle: existing Reservations stay immune to later bundle edits, and counters reconcile against stored facts.
+(request, resource, quantity = request.quantity × per-unit). The expansion snapshot of a Request's resource draw, written once when the Request becomes Reserved and never modified ([ADR 0005](../decisions/0005-millicore-cpu-and-stored-expansion-snapshot.md)). It is the source of truth for what a Reservation or Allocation owes: release, expiry, and reconciliation read these rows directly instead of recomputing from the *current* bundle, so existing Reservations stay immune to later bundle edits and counters reconcile against stored facts. A Rejected Request gets no snapshot rows — it reserves nothing; the Request row itself (product, region, quantity, reason code) records what was asked ([ADR 0009](../decisions/0009-persisted-rejection-outcomes.md)).
 
 ### RequestEvent
 Append-only transition record: request, from-status → to-status, actor, reason, occurred-at. Never updated or deleted. Powers status tracking, post-recovery explainability (challenge requirement; AGENTS.md §6), and the polling endpoint external systems use to follow a Request's timeline (ADR 0004). Actor: the Customer (creating, Confirm, Cancel) or the System (Expiry).

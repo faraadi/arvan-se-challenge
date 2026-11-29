@@ -1,12 +1,12 @@
 # Request Lifecycle
 
-States, transitions, and their exact semantics. Follows the [glossary](glossary.md), [entities](entities.md), [product & contract model](product-and-contract-model.md), and [invariants](invariants.md). Status names here are the canonical values used in code and database.
+States, transitions, and their exact semantics. Follows the [glossary](glossary.md), [entities](entities.md), [product & contract model](product-and-contract-model.md), [invariants](invariants.md), and ADRs [0007](../decisions/0007-single-transaction-request-lifecycle.md) (single-transaction lifecycle) and [0008](../decisions/0008-expiry-time-rules.md) (expiry time rules). Status names here are the canonical values used in code and database.
 
 ## States
 
-| Status | Meaning | Holds capacity | Terminal |
+| Status | Meaning | Reserves capacity | Terminal |
 |---|---|---|---|
-| **Reserved** | Request accepted; **Reservation** holds capacity until **Expiry** | yes (`reserved` counters) | no |
+| **Reserved** | Request accepted; capacity is reserved until **Expiry** | yes (`reserved` counters) | no |
 | **Confirmed** | Customer confirmed; the Reservation became an **Allocation** | yes (`allocated` counters) | **yes** |
 | **Cancelled** | Customer dropped the Request; Reservation released | no | **yes** |
 | **Expired** | Expiry deadline passed; released by the System | no | **yes** |
@@ -29,7 +29,7 @@ Every transition is **one transaction**: status change, counter effects, and exa
 | From → To | Actor | Guard | Counter effects | Event |
 |---|---|---|---|---|
 | ∅ → Reserved | Customer | all six submit gates pass ([product & contract model](product-and-contract-model.md)) | capacity.`reserved` += q × per-unit, per bundle resource; quota.`reserved` += q | `reserved` |
-| ∅ → Rejected | Customer | any submit gate fails | none — nothing held | `rejected` |
+| ∅ → Rejected | Customer | any submit gate fails; the failed gate's reason code is recorded ([product & contract model](product-and-contract-model.md)) | none — nothing held | `rejected` |
 | Reserved → Confirmed | Customer | status precondition `WHERE status = 'Reserved'` | capacity and quota: `reserved` −= q, `allocated` += q | `confirmed` |
 | Reserved → Cancelled | Customer | same precondition | capacity.`reserved` −=; quota.`reserved` −= | `cancelled` |
 | Reserved → Expired | System | same precondition **and** `expiry ≤ now` | capacity.`reserved` −=; quota.`reserved` −= | `expired` |
@@ -38,13 +38,13 @@ Every transition is **one transaction**: status change, counter effects, and exa
 
 ### Creation is atomic — no initial status
 
-> **Decision — no initial status (project owner, 2026-11-29).** Creation resolves in a single transaction: gates checked, bundle reserved, snapshot written, event recorded. The first observable status is **Reserved** or **Rejected**. A pre-Reserved state would only earn its keep if reservation were asynchronous — it is not.
+Creation resolves in a single transaction ([ADR 0007](../decisions/0007-single-transaction-request-lifecycle.md)): gates checked, bundle reserved, snapshot written (Reserved only — a Rejected Request gets no snapshot rows; [entities](entities.md)), event recorded. The first observable status is **Reserved** or **Rejected**. A pre-Reserved state would only earn its keep if reservation were asynchronous — it is not.
 
-Business rejection is *persisted* (Rejected, with reasons). An infrastructure failure during creation rolls the whole transaction back — no Request exists; the client retries with the same **Idempotency Key**.
+Business rejection is *persisted* (Rejected, with a structured reason; [ADR 0009](../decisions/0009-persisted-rejection-outcomes.md)). An infrastructure failure during creation rolls the whole transaction back — no Request exists; the customer retries with the same **Idempotency Key**.
 
 ### No Failed status
 
-> **Decision — no Failed status (project owner, 2026-11-29).** Failed transitions are transactional no-ops: the Request keeps its prior status. A transient Confirm failure leaves the Request Reserved — hold intact, retry-safe. An outage spanning the Expiry is resolved by the sweep → Expired, with the event explaining it. A Failed state has no coherent capacity semantics: releasing its hold would punish customers for transient blips; keeping it would break the terminal-state model. Poisoned states (bugs, not blips) are an operational concern — observability and reconciliation — not a customer lifecycle status.
+There is no Failed status ([ADR 0007](../decisions/0007-single-transaction-request-lifecycle.md)). Failed transitions are transactional no-ops: the Request keeps its prior status. A transient Confirm failure leaves the Request Reserved — Reservation intact, retry-safe. An outage spanning the Expiry is resolved by the sweep → Expired, with the event explaining it. A Failed state would have no coherent capacity semantics: releasing its Reservation would punish customers for transient blips; keeping it would break the terminal-state model. Poisoned states (bugs, not blips) are an operational concern — observability and reconciliation — not a customer lifecycle status.
 
 ### Only Reserved is mutable; terminals reject everything
 
@@ -54,9 +54,9 @@ Business rejection is *persisted* (Rejected, with reasons). An infrastructure fa
 
 ### Expiry
 
-- Hold TTL: system default from configuration (default **15 minutes**); optional per-request override **downward only** (`holdTtlSeconds ≤ default`).
+- Reservation TTL: system default from configuration (default **15 minutes**); optional per-request override **downward only** (`reservationTtlSeconds ≤ default`).
 - Enforced two ways with the same guarded statement — **lazy check on read** and **periodic sweep** by the expiration worker — so enforcement is safe with multiple instances and after restarts.
-- Expired Requests remain queryable forever (history requirement).
+- Expired Requests remain queryable forever (history requirement), and a customer can resubmit the same terms as a new Request under a new **Idempotency Key** — losing a Reservation costs one documented API operation, never a lost history.
 
 ## Reservation mechanics
 
@@ -65,7 +65,7 @@ Business rejection is *persisted* (Rejected, with reasons). An infrastructure fa
 While a Request is Reserved, its bundle quantities are:
 
 - **exclusive** — unavailable to every other customer; no other Request can reserve or allocate them
-- **bounded** — the hold ends at the latest at Expiry
+- **bounded** — the Reservation ends at the latest at Expiry
 - **quota-counted** — toward the contract ceiling (`reserved` usage) and as an **Active Request** toward `maxPerCustomer`
 
 The guarantee covers **capacity**, not service creation: what the customer builds with the capacity afterwards is downstream and outside our boundary ([ADR 0003](../decisions/0003-services-are-not-modeled.md)).
@@ -76,16 +76,17 @@ A customer may Confirm at 14:59.99 while the sweep runs at 15:00. Both transitio
 
 ### Expiration after downtime
 
-After an outage, the sweep faces a backlog of stale Reserved Requests. It drains them in batches with the same guarded statement: requests that expired *during* the outage become Expired with their true deadlines, and their capacity and quota return immediately as Availability. Every drain is visible in the event log, so the recovery is explainable after the fact. Missed or repeated sweep runs are safe (invariant 12) — nothing needs manual cleanup.
+After an outage, the sweep faces a backlog of stale Reserved Requests. It drains them in batches with the same guarded statement: requests that expired *during* the outage become Expired with their true deadlines, and their capacity and quota return immediately as Availability. Every drain is visible in the event log, so the recovery is explainable after the fact. Missed or repeated sweep runs are safe (invariant 12) — nothing needs manual cleanup. The clock is never paused or extended for Reservations whose Expiry fell during an outage ([ADR 0008](../decisions/0008-expiry-time-rules.md)): they expire with their true deadlines — a grace period would weaken the bounded Reservation guarantee, require the system to diagnose outages, and invite abuse. Customer recovery is one resubmission.
 
 ### Time & clocks
 
-> **Decision — time rules (project owner, 2026-11-29).** The expiry race and all time arithmetic are timezone-immune by construction:
-> 1. **All timestamps are absolute instants** — `timestamptz` in UTC, never naive local times; the database session timezone is pinned to UTC for deterministic rendering.
-> 2. **Expiry is evaluated by the database** — `expiry ≤ now()` runs in SQL against the DB clock. One clock authority: application instances with skewed clocks or different time zones decide nothing about correctness.
-> 3. **Clients send durations, never wall-clock times** — the API takes `holdTtlSeconds`; the system computes `expiry = now() + ttl` in the same clock domain.
->
-> Follow-ups land in later topics: database schema (timestamptz columns, UTC session, `TZ=UTC` containers) and API (timestamps serialized as UTC RFC 3339).
+The expiry race and all time arithmetic are timezone-immune by construction ([ADR 0008](../decisions/0008-expiry-time-rules.md)):
+
+1. **All timestamps are absolute instants** — `timestamptz` in UTC, never naive local times; the database session timezone is pinned to UTC for deterministic rendering.
+2. **Expiry is evaluated by the database** — `expiry ≤ now()` runs in SQL against the DB clock. One clock authority: application instances with skewed clocks or different time zones decide nothing about correctness.
+3. **Customers send durations, never wall-clock times** — the API takes `reservationTtlSeconds`; the system computes `expiry = now() + ttl` in the same clock domain.
+
+Follow-ups land in later topics: database schema (timestamptz columns, UTC session, `TZ=UTC` containers) and API (timestamps serialized as UTC RFC 3339).
 
 ## Future extension (designed, not in v1): releasing a Confirmed request
 

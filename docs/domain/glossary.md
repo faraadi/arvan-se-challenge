@@ -60,7 +60,7 @@ A Customer's bid for a quantity of a single **Product** in one Region, tracked t
 _Avoid_: order, ticket, booking, request item, line item
 
 **Active Request**:
-A Request in the Confirmed or Reserved status — in use, or holding capacity pending a decision. Counts toward the contract's `maxPerCustomer` cap; Cancelled, Expired, and Rejected never count.
+A Request in the Confirmed or Reserved status — in use, or with capacity reserved pending a decision. Counts toward the contract's `maxPerCustomer` cap; Cancelled, Expired, and Rejected never count.
 _Avoid_: open request, pending request
 
 **Reservation**:
@@ -91,8 +91,12 @@ An immutable record of one Request lifecycle transition, kept for tracking and f
 _Avoid_: log entry, audit row
 
 **Idempotency Key**:
-A client-supplied identifier that makes a retried Request return the original outcome instead of creating a second logical Request.
+A customer-supplied identifier that makes a retried Request return the original outcome instead of creating a second logical Request.
 _Avoid_: dedup key, request token
+
+**Reconciliation**:
+The verification of maintained counters (capacity and quota usage) against the facts in **Request** and RequestResource records; it detects and repairs drift so maintained state stays explainable.
+_Avoid_: drift check, recompute
 
 ## System boundary
 

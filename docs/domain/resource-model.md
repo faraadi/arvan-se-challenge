@@ -15,7 +15,7 @@ How raw cloud resources are categorized, measured, and accounted. Follows the [g
 
 The categories are seeded reference data, not a hard-coded enum: a new resource joins as data with its Base Unit, and products can immediately reference it in their bundles.
 
-> **Decision — CPU in millicores (project owner, 2026-11-27).** Millicores keep CPU divisible while all accounting stays integer: a 2-vCPU bundle line is stored as `2000`. The convention — mCPU, 1000 per vCPU — is familiar from Kubernetes.
+CPU is accounted in millicores ([ADR 0005](../decisions/0005-millicore-cpu-and-stored-expansion-snapshot.md)): a 2-vCPU bundle line is stored as `2000` — mCPU, 1000 per vCPU, familiar from Kubernetes — so CPU stays divisible while all accounting stays integer.
 
 ## Integer accounting rule
 

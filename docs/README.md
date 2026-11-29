@@ -11,18 +11,19 @@ Reference documentation for the capacity allocation backend (Arvan Cloud SE chal
 5. [`domain/product-and-contract-model.md`](domain/product-and-contract-model.md) — sales policy and quota semantics
 6. [`domain/invariants.md`](domain/invariants.md) — business invariants
 7. [`domain/lifecycle.md`](domain/lifecycle.md) — states, transitions, reservation mechanics, expiry, future extensions
-8. [`domain/allocation.md`](domain/allocation.md) — confirm rules and allocation ownership; Phase 2 in progress
-9. Design and architecture — `design/`
-10. Testing strategy — `testing/`
-11. Decision records — `decisions/`, created as decisions are approved
+8. [`domain/allocation.md`](domain/allocation.md) — confirm rules, allocation ownership, charging extension
+9. [`domain/failure-and-recovery.md`](domain/failure-and-recovery.md) — failure scenarios, recovery behavior, UX safety net
+10. Design and architecture — `design/`
+11. Testing strategy — `testing/`
+12. Decision records — `decisions/`, created as decisions are approved
 
 ## Structure
 
 | Path | Purpose | Status |
 |---|---|---|
-| `domain/` | Business terminology, entities, rules, lifecycle, invariants | Glossary, entities, resource model, product & contract model, invariants, lifecycle, allocation added — Phase 2 in progress |
+| `domain/` | Business terminology, entities, rules, lifecycle, invariants | Glossary, entities, resource model, product & contract model, invariants, lifecycle, allocation, failure & recovery added — Phase 2 complete |
 | `design/` | Architecture, allocation/concurrency, reliability, observability, notifications, scaling | Planned |
-| `decisions/` | Architecture Decision Records (ADRs) | [0001](decisions/0001-bundle-based-products-resource-level-capacity.md) bundle products + resource-level capacity; [0002](decisions/0002-single-product-requests.md) single-product requests; [0003](decisions/0003-services-are-not-modeled.md) services not modeled; [0004](decisions/0004-inbound-only-integration.md) inbound-only integration — all Accepted |
+| `decisions/` | Architecture Decision Records (ADRs) | [0001](decisions/0001-bundle-based-products-resource-level-capacity.md)–[0011](decisions/0011-charging-extension-wallet-in-same-datastore.md) — catalog & capacity model, single-product requests, no Service entity, inbound-only integration, millicore CPU & stored snapshot, quota contract semantics, single-transaction lifecycle, expiry time rules, persisted rejection outcomes, confirmation ownership & immutability, charging extension — all Accepted |
 | `testing/` | Test strategy and critical verification scenarios | Planned |
 
 ## Conventions
