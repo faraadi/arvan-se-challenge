@@ -1,0 +1,197 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum RequestStatus {
+  RESERVED  @map("reserved")
+  CONFIRMED @map("confirmed")
+  CANCELLED @map("cancelled")
+  EXPIRED   @map("expired")
+  REJECTED  @map("rejected")
+
+  @@map("request_status")
+}
+
+enum RequestActor {
+  CUSTOMER @map("customer")
+  SYSTEM   @map("system")
+
+  @@map("request_actor")
+}
+
+model Region {
+  id       String  @id @default(uuid(7)) @db.Uuid
+  code     String  @unique
+  name     String
+  isActive Boolean @default(true) @map("is_active")
+
+  productOfferings ProductOffering[]
+  capacity         Capacity[]
+  requests         Request[]
+
+  @@map("regions")
+}
+
+model Resource {
+  id       String @id @default(uuid(7)) @db.Uuid
+  code     String @unique
+  name     String
+  baseUnit String @map("base_unit")
+
+  productResources ProductResource[]
+  capacity         Capacity[]
+  requestResources RequestResource[]
+
+  @@map("resources")
+}
+
+model Product {
+  id            String  @id @default(uuid(7)) @db.Uuid
+  sku           String  @unique
+  name          String
+  isActive      Boolean @default(true) @map("is_active")
+  increment     BigInt
+  maxPerRequest BigInt  @map("max_per_request")
+
+  resources ProductResource[]
+  offerings ProductOffering[]
+  quotas    Quota[]
+  requests  Request[]
+
+  @@map("products")
+}
+
+model ProductResource {
+  id              String @id @default(uuid(7)) @db.Uuid
+  productId       String @map("product_id") @db.Uuid
+  resourceId      String @map("resource_id") @db.Uuid
+  quantityPerUnit BigInt @map("quantity_per_unit")
+
+  product  Product  @relation(fields: [productId], references: [id], onDelete: Restrict)
+  resource Resource @relation(fields: [resourceId], references: [id], onDelete: Restrict)
+
+  @@unique([productId, resourceId])
+  @@map("product_resources")
+}
+
+model ProductOffering {
+  id        String @id @default(uuid(7)) @db.Uuid
+  productId String @map("product_id") @db.Uuid
+  regionId  String @map("region_id") @db.Uuid
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+  region  Region  @relation(fields: [regionId], references: [id], onDelete: Restrict)
+
+  @@unique([productId, regionId])
+  @@map("product_offerings")
+}
+
+model Capacity {
+  id         String @id @default(uuid(7)) @db.Uuid
+  resourceId String @map("resource_id") @db.Uuid
+  regionId   String @map("region_id") @db.Uuid
+  total      BigInt
+  reserved   BigInt @default(0)
+  allocated  BigInt @default(0)
+
+  resource Resource @relation(fields: [resourceId], references: [id], onDelete: Restrict)
+  region   Region   @relation(fields: [regionId], references: [id], onDelete: Restrict)
+
+  @@unique([resourceId, regionId])
+  @@map("capacity")
+}
+
+model Customer {
+  id         String @id @default(uuid(7)) @db.Uuid
+  name       String
+  apiKeyHash String @unique @map("api_key_hash")
+
+  quotas   Quota[]
+  requests Request[]
+
+  @@map("customers")
+}
+
+model Quota {
+  id             String @id @default(uuid(7)) @db.Uuid
+  customerId     String @map("customer_id") @db.Uuid
+  productId      String @map("product_id") @db.Uuid
+  ceiling        BigInt
+  maxPerCustomer Int?   @map("max_per_customer")
+  reserved       BigInt @default(0)
+  allocated      BigInt @default(0)
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  product  Product  @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@unique([customerId, productId])
+  @@map("quotas")
+}
+
+model Request {
+  id             String        @id @default(uuid(7)) @db.Uuid
+  customerId     String        @map("customer_id") @db.Uuid
+  productId      String        @map("product_id") @db.Uuid
+  regionId       String        @map("region_id") @db.Uuid
+  quantity       BigInt
+  status         RequestStatus
+  idempotencyKey String        @map("idempotency_key")
+  payloadHash    String        @map("payload_hash")
+  reasonCode     String?       @map("reason_code")
+  expiry         DateTime?     @db.Timestamptz(6)
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  product  Product  @relation(fields: [productId], references: [id], onDelete: Restrict)
+  region   Region   @relation(fields: [regionId], references: [id], onDelete: Restrict)
+
+  resources RequestResource[]
+  events    RequestEvent[]
+
+  @@unique([customerId, idempotencyKey])
+  @@index([customerId, productId, status])
+  @@index([customerId, createdAt(sort: Desc)])
+  @@map("requests")
+}
+
+model RequestResource {
+  id         String @id @default(uuid(7)) @db.Uuid
+  requestId  String @map("request_id") @db.Uuid
+  resourceId String @map("resource_id") @db.Uuid
+  quantity   BigInt
+
+  request  Request  @relation(fields: [requestId], references: [id], onDelete: Restrict)
+  resource Resource @relation(fields: [resourceId], references: [id], onDelete: Restrict)
+
+  @@unique([requestId, resourceId])
+  @@map("request_resources")
+}
+
+model RequestEvent {
+  id         String         @id @default(uuid(7)) @db.Uuid
+  requestId  String         @map("request_id") @db.Uuid
+  fromStatus RequestStatus? @map("from_status")
+  toStatus   RequestStatus  @map("to_status")
+  actor      RequestActor
+  reason     String?
+  occurredAt DateTime       @default(now()) @map("occurred_at") @db.Timestamptz(6)
+
+  request Request @relation(fields: [requestId], references: [id], onDelete: Restrict)
+
+  @@index([requestId, occurredAt])
+  @@map("request_events")
+}
+
+model WorkerLock {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  name        String   @unique
+  lockedUntil DateTime @map("locked_until") @db.Timestamptz(6)
+
+  @@map("worker_lock")
+}
