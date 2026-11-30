@@ -11,13 +11,13 @@
 **Files (create only these):**
 - `package.json` (scripts: dev, build, start, lint, typecheck, test, test:unit, test:int, test:e2e, migrate, seed, reconcile; engines node ≥24; packageManager pnpm pinned), `pnpm-lock.yaml` (generated), `.nvmrc` (`24`), `.gitignore`, `.editorconfig`, `.env.example` (exact table from project-setup.md), `.env` (local copy, gitignored)
 - `tsconfig.json` + `tsconfig.build.json` — `strict`, `noUncheckedIndexedAccess`, experimental decorators, emit metadata
-- `eslint.config.mjs` — `@stylistic/eslint-plugin` (tabs, width 4, single quotes, `semi: 'never'`), typescript-eslint strict, `eslint-plugin-boundaries` (app modules may not reach into each other's internals; `lib/` may never import from `app/`), `eslint-plugin-import`
+- `eslint.config.mjs` — `@stylistic/eslint-plugin` (tabs, width 4, single quotes, `semi: 'never'`), typescript-eslint strict, `eslint-plugin-import`
 - `vitest.config.ts` — v8 coverage, thresholds 90 lines/branches over `src/**`
 - `.vscode/settings.json` (ESLint fix-on-save, no default formatter), `.vscode/extensions.json`, husky + lint-staged + commitlint (conventional)
-- `Dockerfile` — multi-stage; runtime `FROM docker.arvancloud.ir/node:24-alpine`, non-root
-- `docker-compose.yml` — `postgres:17` (healthcheck `pg_isready`), one-shot `migrate` service (command placeholders: `pnpm migrate && pnpm seed`), `app` (depends_on: migrate completed successfully + postgres healthy), a `test` profile with a second database; `.env`-driven
+- `Dockerfile` — multi-stage; runtime `FROM node:24-alpine` (Docker Hub), non-root
+- `docker-compose.yml` — `postgres:17` (healthcheck `pg_isready`), one-shot `migrate` service (command placeholders: `pnpm migrate && pnpm seed`), `app` (depends_on: migrate completed successfully + postgres healthy), one env-driven postgres service hosting both databases (init script creates the test DB); `.env`-driven
 - `.github/workflows/ci.yml` — lint → typecheck → unit → integration/e2e with a `postgres:17` service → docker build smoke
-- `src/main.ts`, `src/app/app.module.ts`, `src/configs/env.ts` (validated env module — every variable from `.env.example`, unknown/missing fails startup), `src/types/index.ts` (placeholder)
+- `src/main.ts`, `src/app/app.module.ts`, `src/configs/*.config.ts` — one `registerAs` namespace per concern (database, app, reservations, sweep, logging, throttling), each reading `process.env` inline with inline defaults and `ConfigType` types; the required `DATABASE_URL` is checked in its own factory, so a missing value fails startup (**owner revision #2, 2026-11-30**: no separate validation module — the owner's pinned pattern) — `src/types/index.ts` (placeholder)
 
 **Steps (phased — each phase is a clean checkpoint for a sub-agent):**
 
@@ -34,3 +34,7 @@
 5. `docker compose config -q` parses; CI YAML is valid.
 
 **Verification:** run each acceptance command in order; paste outputs in the completion report.
+
+---
+
+**Owner revision #3, 2026-11-30:** official `node:24-alpine` base image from Docker Hub (supersedes the Arvan-mirror default; CI no longer overrides the registry); one env-driven postgres service hosting both databases (init script creates the test DB; the separate `test` profile is removed); `@` path alias to `src/` (webpack build resolves it at runtime); `src/configs/index.ts` barrel; `sweep.config.ts` merged into the `reservations` namespace (TTL + sweep).

@@ -1,0 +1,70 @@
+name: arvan-capacity-allocation
+
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: ${POSTGRES_DB:-capacity}
+      TEST_DB_NAME: ${TEST_DB_NAME:-capacity_test}
+    ports:
+      - '${POSTGRES_PORT:-5432}:5432'
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./bin/postgres/init-test-db.sh:/docker-entrypoint-initdb.d/10-create-test-db.sh:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-capacity}']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  # One-shot job: applies committed migrations and the idempotent seed once,
+  # before any application instance starts. Never restarted.
+  migrate:
+    build:
+      context: .
+      target: migrator
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      # Containers reach Postgres through the compose service name, not localhost.
+      DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-capacity}?schema=public
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: 'no'
+    command: sh -c "pnpm migrate && pnpm seed"
+
+  app:
+    build:
+      context: .
+      target: runtime
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      # The container listens on a fixed port 3000 regardless of PORT, so the
+      # mapping and the healthcheck can never desynchronize. PORT only selects
+      # the host-side port (e.g. PORT=3100 when the host's 3000 is occupied).
+      PORT: '3000'
+      DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-capacity}?schema=public
+    ports:
+      - '${PORT:-3000}:3000'
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -q -O /dev/null http://127.0.0.1:3000/healthz']
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+
+volumes:
+  postgres-data:

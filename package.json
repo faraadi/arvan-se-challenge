@@ -1,0 +1,83 @@
+{
+  "name": "arvan-capacity-allocation",
+  "version": "0.1.0",
+  "private": true,
+  "packageManager": "pnpm@12.23.0",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "nest start --watch",
+    "build": "nest build",
+    "start": "node dist/main.js",
+    "lint": "eslint . --ignore-pattern dist --ignore-pattern coverage --ignore-pattern eslint.config.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:unit": "vitest run --coverage src",
+    "test:int": "vitest run test/integration --passWithNoTests",
+    "test:e2e": "vitest run test/e2e --passWithNoTests",
+    "migrate": "prisma migrate deploy",
+    "seed": "tsx --env-file-if-exists=.env prisma/seed.ts",
+    "reconcile": "tsx --env-file-if-exists=.env scripts/reconcile.ts",
+    "prepare": "husky",
+    "postinstall": "if [ -f prisma/schema.prisma ]; then prisma generate; fi"
+  },
+  "dependencies": {
+    "@nestjs/common": "^12.6.3",
+    "@nestjs/config": "^12.1.1",
+    "@nestjs/core": "^12.6.3",
+    "@nestjs/platform-express": "^12.6.3",
+    "@nestjs/schedule": "^12.0.4",
+    "@nestjs/swagger": "^12.1.3",
+    "@nestjs/throttler": "^6.8.0",
+    "@prisma/client": "6.19.3",
+    "class-transformer": "^0.5.1",
+    "class-validator": "^0.15.1",
+    "pino": "^10.4.0",
+    "pino-roll": "^4.0.0",
+    "prom-client": "^15.1.3",
+    "reflect-metadata": "^0.2",
+    "rxjs": "^7"
+  },
+  "devDependencies": {
+    "@commitlint/cli": "^21",
+    "@commitlint/config-conventional": "^21",
+    "@eslint/js": "^9",
+    "@nestjs/cli": "^12.0.15",
+    "@nestjs/testing": "^12.6.3",
+    "@stylistic/eslint-plugin": "^6",
+    "@types/express": "^5.0.6",
+    "@types/node": "^24",
+    "@types/supertest": "^6",
+    "@vitest/coverage-v8": "^5.1.2",
+    "@vitest/eslint-plugin": "~1.5.4",
+    "eslint": "^9.39.5",
+    "eslint-import-resolver-node": "^0.4.0",
+    "eslint-import-resolver-typescript": "^4",
+    "eslint-plugin-import": "^2.32",
+    "eslint-plugin-import-x": "^4.18.1",
+    "eslint-plugin-n": "^18.6.0",
+    "eslint-plugin-perfectionist": "^5.14.0",
+    "eslint-plugin-security": "^4.2.1",
+    "eslint-plugin-sonarjs": "^4.2.3",
+    "fork-ts-checker-webpack-plugin": "^9.2.0",
+    "globals": "^17.14.0",
+    "husky": "^9",
+    "lint-staged": "^17",
+    "prisma": "6.19.3",
+    "supertest": "^7",
+    "ts-loader": "^9.6.2",
+    "tsconfig-paths-webpack-plugin": "^4.2.0",
+    "tsx": "^4",
+    "typescript": "~5.9.3",
+    "typescript-eslint": "^8.74",
+    "vitest": "^5.1.2",
+    "webpack": "^5.113.0",
+    "webpack-node-externals": "^3.0.0"
+  },
+  "lint-staged": {
+    "*.{ts,tsx,js,mjs}": [
+      "eslint --fix"
+    ]
+  }
+}

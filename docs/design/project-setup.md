@@ -6,11 +6,11 @@ How the project runs — for humans and agents. The tooling and style contract i
 
 - **Node.js 24** — pinned everywhere: `.nvmrc` (`24`), `engines.node` in `package.json`, CI on 24.
 - **pnpm via corepack** — `packageManager` field pinned in `package.json`; lockfile committed; pnpm scripts are the single runner (no Makefile).
-- **Prisma client** is generated on `postinstall`; unknown or missing environment variables fail startup validation (AGENTS.md §8).
+- **Prisma client** is generated on `postinstall`; configuration follows the owner's pinned pattern (2026-11-30): one `*.config.ts` file per concern with a `registerAs` namespace reading `process.env` inline — defaults inline (`parseInt(...) || default`, `??`), types via `ConfigType`; the required `DATABASE_URL` is checked in its own factory, so a missing value fails startup. No separate validation module.
 
 ## Code style
 
-ESLint owns formatting — no Prettier. `@stylistic/eslint-plugin`: **tabs (width 4)**, **single quotes**, **semicolons not required** (`semi: 'never'`). `typescript-eslint` strict on top of TypeScript `strict` + `noUncheckedIndexedAccess`. **`eslint-plugin-boundaries`** mechanically enforces the module rules from [modules](modules.md) — violations fail lint and CI. husky + lint-staged run ESLint on changed files at commit; commitlint enforces conventional commits.
+ESLint owns formatting — no Prettier. `@stylistic/eslint-plugin`: **tabs (width 4)**, **single quotes**, **semicolons not required** (`semi: 'never'`). `typescript-eslint` strict on top of TypeScript `strict` + `noUncheckedIndexedAccess`. husky + lint-staged run ESLint on changed files at commit; commitlint enforces conventional commits.
 
 ## Migrations and seeding
 
@@ -23,9 +23,9 @@ Migrations run as a **separate step, never inside an application instance** — 
 
 ## Docker
 
-- **Multi-stage build**: builder stage (pnpm install, prisma generate, build) → runtime stage on **`node:24-alpine` pulled through the Arvan registry mirror** (`docker.arvancloud.ir/node:24-alpine`), running as a non-root user with only production dependencies and `dist`.
+- **Multi-stage build**: builder stage (pnpm install, prisma generate, build) → runtime stage on the official **`node:24-alpine` from Docker Hub** (owner revision, 2026-11-30 #2 — supersedes the Arvan-mirror default), running as a non-root user with only production dependencies and `dist`.
 - **`docker-compose.yml`**: `postgres` (healthcheck `pg_isready`), one-shot `migrate` (deploy + seed), `app` (depends on the migration job completing successfully and postgres being healthy; its own start is healthcheck-gated against `/healthz`).
-- **`test` profile**: a second database service; integration and e2e suites point at it via `TEST_DATABASE_URL`.
+- **One env-driven postgres service** hosts both databases: an init script creates the test database on first start; integration and e2e suites point at it via `TEST_DATABASE_URL` on the host-mapped port (`POSTGRES_PORT`, default 5432).
 
 ## Environment
 
@@ -43,6 +43,7 @@ Migrations run as a **separate step, never inside an application instance** — 
 | `THROTTLE_GLOBAL_PER_MIN` | global rate limit | 300 |
 | `THROTTLE_SUBMIT_PER_MIN` | submit/confirm/cancel buckets | 30 |
 | `THROTTLE_CAPACITY_VIEW_PER_MIN` | capacity view bucket | 120 |
+| `POSTGRES_PORT` / `TEST_DB_NAME` | compose-only: postgres host port / test database name | 5432 / capacity_test |
 
 ## CI (GitHub Actions)
 

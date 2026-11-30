@@ -1,0 +1,16 @@
+{
+  "extends": "./tsconfig.json",
+  "exclude": [
+    "node_modules",
+    "dist",
+    "coverage",
+    "src/**/*.spec.ts",
+    "src/**/*.test.ts",
+    "test",
+    "prisma",
+    "scripts",
+    "vitest.config.ts",
+    "eslint.config.mjs",
+    "commitlint.config.mjs"
+  ]
+}

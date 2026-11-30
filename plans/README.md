@@ -2,7 +2,7 @@
 
 Task-specific, executable plans in the AGENTS.md §13 format. Sequenced: each plan lists its dependencies.
 
-**Execution flow:** a cheap executor model runs one plan → the senior reviewing agent verifies it against its acceptance criteria → the project owner commits → the plan's state flips to DONE → the next plan starts.
+**Execution flow:** a cheap executor model runs one plan → the senior reviewing agent verifies it against its acceptance criteria and **writes the review to a file outside the repo** — `/tmp/opencode/reviews/<NNN>-review.md` (verdict, verified command evidence, findings by severity, required fixes with file paths and exact changes) → the project owner routes that file to the executor, who applies the fixes → the owner commits → the plan's state flips to DONE → the next plan starts. **The reviewing agent never edits project files** (owner rule, 2026-11-30) — findings travel only through the review file.
 
 **Rules for every executor (repeated in each plan):** git belongs to the project owner only — never `git add`, stage, or commit. Never modify, stage, or delete files outside your plan's file list; the owner and other agents may be working in parallel. Run every verification command before reporting done — **never weaken, skip, or delete a test to make it pass**; fix the code or report the failure honestly, and the reviewer checks real command output, not prose summaries. Read the documents listed under "Read first" before touching anything.
 

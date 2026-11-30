@@ -1,0 +1,8 @@
+allowBuilds:
+  '@prisma/client': true
+  '@prisma/engines': true
+  # swagger-ui-dist (via @nestjs/swagger) depends on @scarf/scarf, whose
+  # postinstall only sends install telemetry. Ignored deliberately.
+  '@scarf/scarf': false
+  esbuild: true
+  prisma: true
