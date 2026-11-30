@@ -15,7 +15,10 @@ Reference documentation for the capacity allocation backend (Arvan Cloud SE chal
 9. [`domain/failure-and-recovery.md`](domain/failure-and-recovery.md) — failure scenarios, recovery behavior, UX safety net
 10. [`design/allocation-algorithm.md`](design/allocation-algorithm.md) — submit and transition algorithms, guarded statements, the expiry sweep
 11. [`design/concurrency.md`](design/concurrency.md) — serialization points, lock order, deadlocks, multi-instance behavior
-12. Remaining design topics — `design/`
+12. [`design/database-schema.md`](design/database-schema.md) — tables, columns, constraints, indexes, reconciliation
+13. [`design/modules.md`](design/modules.md) — folder structure, module hierarchy, three layers, ownership, transaction wiring
+14. [`design/api.md`](design/api.md) — REST contract, /v1/ versioning, response envelope, OpenAPI discipline, polling
+15. Remaining design topics — observability, scaling (`design/`); testing strategy (`testing/`)
 13. Testing strategy — `testing/`
 14. Decision records — `decisions/`, created as decisions are approved
 
@@ -24,7 +27,7 @@ Reference documentation for the capacity allocation backend (Arvan Cloud SE chal
 | Path | Purpose | Status |
 |---|---|---|
 | `domain/` | Business terminology, entities, rules, lifecycle, invariants | Glossary, entities, resource model, product & contract model, invariants, lifecycle, allocation, failure & recovery added — Phase 2 complete |
-| `design/` | Architecture, allocation/concurrency, reliability, observability, scaling | [Allocation algorithm](design/allocation-algorithm.md) and [concurrency](design/concurrency.md) added — schema, module boundaries, API, observability, scaling to follow |
+| `design/` | Architecture, allocation/concurrency, reliability, observability, scaling | [Allocation algorithm](design/allocation-algorithm.md), [concurrency](design/concurrency.md), [database schema](design/database-schema.md), [modules](design/modules.md), [API](design/api.md) added — observability, scaling to follow |
 | `decisions/` | Architecture Decision Records (ADRs) | [0001](decisions/0001-bundle-based-products-resource-level-capacity.md)–[0013](decisions/0013-concurrency-protocol.md) — catalog & capacity model, single-product requests, no Service entity, inbound-only integration, millicore CPU & stored snapshot, quota contract semantics, single-transaction lifecycle, expiry time rules, persisted rejection outcomes, confirmation ownership & immutability, charging extension, first-come-first-served allocation, concurrency protocol — all Accepted |
 | `testing/` | Test strategy and critical verification scenarios | Planned |
 

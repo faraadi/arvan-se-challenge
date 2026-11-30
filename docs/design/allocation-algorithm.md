@@ -22,6 +22,8 @@ One transaction, steps in a fixed order. The first failing step decides the reje
 
 6. **Write the facts.** Insert the Request (`Reserved`, `expiry = now() + ttl`), its RequestResource snapshot, and the first RequestEvent. Commit.
 
+**Funds seam ([ADR 0011](../decisions/0011-charging-extension-wallet-in-same-datastore.md)).** v1 implements no money logic, but the slot is fixed: the funds gate (Authorize) joins between the contract checks and the capacity guard, so capacity is taken only once funds are known good — and a rejection after authorization Voids it in the same transaction.
+
 A submit rejected at a contract gate never touches capacity rows — contention stays local to the contract.
 
 ### The rejection path
@@ -42,6 +44,8 @@ WHERE id = :id AND status = 'Reserved';   -- Expiry adds: AND expiry <= now()
 
 The shifts read the RequestResource snapshot, never the live bundle (ADR 0005). They need no availability guard — the Reservation already drew the quantities, and moving or returning them cannot violate `reserved + allocated ≤ total`; the CHECK constraints still protect non-negativity. Zero rows → the Request is in a terminal state; the caller learns its current status ([lifecycle rules](../domain/lifecycle.md)).
 
+**Funds seam ([ADR 0011](../decisions/0011-charging-extension-wallet-in-same-datastore.md)).** When charging arrives, Capture joins the Confirm transaction after the status guard: Confirmed and captured commit together, or neither does.
+
 ## The expiry sweep
 
 A periodic worker with a single-executor gate and a per-request claim loop ([ADR 0013](../decisions/0013-concurrency-protocol.md)):
@@ -58,5 +62,5 @@ Per (resource, region): `available = total − reserved − allocated`. A plain 
 
 ## Hand-offs
 
-- **Schema (topic 12):** CHECK constraints on capacity counters; the unique `(customer, Idempotency Key)` index; the `(customer, product, status)` index the Active-Request COUNT relies on.
+- **Schema (topic 12):** CHECK constraints on capacity counters; the unique `(customer, Idempotency Key)` index; the `(customer, product, status)` index the Active-Request COUNT relies on; the physical shape of the contract row — [entities](../domain/entities.md) models Quota and QuotaUsage separately while [ADR 0013](../decisions/0013-concurrency-protocol.md) serializes on one Quota row; resolved by the [database schema](database-schema.md): one merged `quotas` row (project owner, 2026-11-30).
 - **Testing (topic 15):** the concurrency scenario list in [concurrency](concurrency.md).

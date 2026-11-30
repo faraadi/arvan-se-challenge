@@ -1,6 +1,6 @@
 # Business Invariants
 
-The rules the system must hold true under all concurrency and failure conditions. Each is stated to be testable, with its enforcement point. These are non-negotiable (AGENTS.md §6); every one maps to a required test scenario (see the testing document). Follows the [glossary](glossary.md), [entities](entities.md), [product & contract model](product-and-contract-model.md), and ADRs [0001](../decisions/0001-bundle-based-products-resource-level-capacity.md)–[0004](../decisions/0004-inbound-only-integration.md).
+The rules the system must hold true under all concurrency and failure conditions. Each is stated to be testable, with its enforcement point. These are non-negotiable (AGENTS.md §6); every one maps to a required test scenario (see the testing document). Follows the [glossary](glossary.md), [entities](entities.md), [product & contract model](product-and-contract-model.md), and ADRs [0001](../decisions/0001-bundle-based-products-resource-level-capacity.md)–[0011](../decisions/0011-charging-extension-wallet-in-same-datastore.md).
 
 ## Capacity
 
@@ -13,7 +13,7 @@ The rules the system must hold true under all concurrency and failure conditions
 4. **Quota is race-free.** `current usage (reserved + allocated) + requested quantity ≤ ceiling` at submit, enforced inside the submit transaction on the serialized Quota row.
 5. **Contracts are an allowlist.** No Quota row → the Product is unavailable to that customer.
 6. **Contract reductions are grandfathered.** Lowered ceilings or lowered `maxPerCustomer` never force-release existing Reservations, Allocations, or Active Requests; only new Requests are checked against current values.
-7. **All sales and contract gates are transactional.** `quantity ≥ 1`, `quantity % increment == 0`, `quantity ≤ maxPerRequest`, and Active-Request count `< maxPerCustomer` (when set) are evaluated inside the same submit transaction that reserves — no gate is checked outside it.
+7. **All sales and contract gates are transactional.** `quantity % increment == 0`, `quantity ≤ maxPerRequest`, and Active-Request count `< maxPerCustomer` (when set) are evaluated inside the same submit transaction that reserves — no gate is checked outside it. `quantity ≥ 1` is boundary validation ([ADR 0009](../decisions/0009-persisted-rejection-outcomes.md)): malformed payloads never create a Request row.
 
 ## Request lifecycle
 
