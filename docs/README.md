@@ -13,12 +13,15 @@ Reference documentation for the capacity allocation backend (Arvan Cloud SE chal
 7. [`domain/lifecycle.md`](domain/lifecycle.md) — states, transitions, reservation mechanics, expiry, future extensions
 8. [`domain/allocation.md`](domain/allocation.md) — confirm rules, allocation ownership, charging extension
 9. [`domain/failure-and-recovery.md`](domain/failure-and-recovery.md) — failure scenarios, recovery behavior, UX safety net
-10. [`design/allocation-algorithm.md`](design/allocation-algorithm.md) — submit and transition algorithms, guarded statements, the expiry sweep
+10. [`design/allocation-algorithm.md`](design/allocation-algorithm.md) — submit and transition algorithms, increment-then-verify, the expiry sweep
 11. [`design/concurrency.md`](design/concurrency.md) — serialization points, lock order, deadlocks, multi-instance behavior
 12. [`design/database-schema.md`](design/database-schema.md) — tables, columns, constraints, indexes, reconciliation
 13. [`design/modules.md`](design/modules.md) — folder structure, module hierarchy, three layers, ownership, transaction wiring
 14. [`design/api.md`](design/api.md) — REST contract, /v1/ versioning, response envelope, OpenAPI discipline, polling
-15. Remaining design topics — observability, scaling (`design/`); testing strategy (`testing/`)
+15. [`testing/strategy.md`](testing/strategy.md) — Vitest layers, race matrix, recovery suite, coverage thresholds
+16. [`design/observability.md`](design/observability.md) — the ops toolbox, rotating JSON logs, health, metrics, rate limiting
+17. [`design/project-setup.md`](design/project-setup.md) — Node/pnpm, style, migrations & seed, Docker, CI, editor setup
+18. Scaling — `design/` — pending the deep-dive discussion (project owner)
 13. Testing strategy — `testing/`
 14. Decision records — `decisions/`, created as decisions are approved
 
@@ -27,9 +30,9 @@ Reference documentation for the capacity allocation backend (Arvan Cloud SE chal
 | Path | Purpose | Status |
 |---|---|---|
 | `domain/` | Business terminology, entities, rules, lifecycle, invariants | Glossary, entities, resource model, product & contract model, invariants, lifecycle, allocation, failure & recovery added — Phase 2 complete |
-| `design/` | Architecture, allocation/concurrency, reliability, observability, scaling | [Allocation algorithm](design/allocation-algorithm.md), [concurrency](design/concurrency.md), [database schema](design/database-schema.md), [modules](design/modules.md), [API](design/api.md) added — observability, scaling to follow |
-| `decisions/` | Architecture Decision Records (ADRs) | [0001](decisions/0001-bundle-based-products-resource-level-capacity.md)–[0013](decisions/0013-concurrency-protocol.md) — catalog & capacity model, single-product requests, no Service entity, inbound-only integration, millicore CPU & stored snapshot, quota contract semantics, single-transaction lifecycle, expiry time rules, persisted rejection outcomes, confirmation ownership & immutability, charging extension, first-come-first-served allocation, concurrency protocol — all Accepted |
-| `testing/` | Test strategy and critical verification scenarios | Planned |
+| `design/` | Architecture, allocation/concurrency, reliability, observability, scaling | [Allocation algorithm](design/allocation-algorithm.md), [concurrency](design/concurrency.md), [database schema](design/database-schema.md), [modules](design/modules.md), [API](design/api.md), [observability](design/observability.md), [project setup](design/project-setup.md) added — scaling pending the deep-dive discussion |
+| `decisions/` | Architecture Decision Records (ADRs) | [0001](decisions/0001-bundle-based-products-resource-level-capacity.md)–[0014](decisions/0014-orm-only-increment-then-verify.md) — catalog & capacity model, single-product requests, no Service entity, inbound-only integration, millicore CPU & stored snapshot, quota contract semantics, single-transaction lifecycle, expiry time rules, persisted rejection outcomes, confirmation ownership & immutability, charging extension, first-come-first-served allocation, concurrency protocol, ORM-only increment-then-verify (supersedes 0013's mechanism) — all Accepted |
+| `testing/` | Test strategy and critical verification scenarios | [Strategy](testing/strategy.md) added — Vitest, race matrix, disciplines |
 
 ## Conventions
 
