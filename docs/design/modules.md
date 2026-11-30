@@ -1,6 +1,6 @@
 # Module Boundaries
 
-The NestJS module map for the modular monolith. Boundaries mirror entity ownership ([entities](../domain/entities.md)); the database is authoritative; all data access — including the increment-then-verify reservations — runs inside the repository of the module that owns the table ([ADR 0014](../decisions/0014-orm-only-increment-then-verify.md)). One deployable whose seams are the documented module interfaces (see [scaling](scaling.md) for where they would split).
+The NestJS module map for the modular monolith. Boundaries mirror entity ownership ([entities](../domain/entities.md)); the database is authoritative; all data access — including the increment-then-verify reservations — runs inside the repository of the module that owns the table ([ADR 0014](../decisions/0014-orm-only-increment-then-verify.md)). One deployable whose seams are the documented module interfaces (see [scaling](scaling.md) — *upcoming: created from the pending deep-dive discussion* — for where they would split).
 
 ## Folder structure
 

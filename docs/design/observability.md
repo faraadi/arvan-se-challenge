@@ -12,8 +12,8 @@ Anyone running the project finds every operational tool in one place:
 | `GET /readyz` | root, unauthenticated | is the database reachable (readiness — the load balancer pulls the instance when it fails) |
 | `GET /metrics` | root, Prometheus format | rates, latencies, guard rejections, sweep activity, drift gauge |
 | `logs/app-*.jsonl` | rotating files, one JSON line per event | who did what, when — filter by `requestId` |
-| `npm run reconcile` | CLI | are the maintained counters equal to the facts (both drift checks from [schema](database-schema.md)) |
-| `npm run test` | CLI | the full suite incl. the race matrix ([testing strategy](../testing/strategy.md)) |
+| `pnpm reconcile` | CLI | are the maintained counters equal to the facts (both drift checks from [schema](database-schema.md)) |
+| `pnpm test` | CLI | the full suite incl. the race matrix ([testing strategy](../testing/strategy.md)) |
 
 The root README quickstart repeats this table. Health and metrics live at root level, **not** under `/v1/` — they are the ops surface, not the API contract.
 
@@ -53,7 +53,7 @@ pino writes JSON lines to rotating files (daily rotation, retention via `LOG_RET
 When an operator reviews an incident, three artifacts answer everything, all queryable by request or customer:
 
 1. **The Request Event timeline** — per-request, append-only ([entities](../domain/entities.md)); the authoritative who-did-what-when of the domain.
-2. **Reconciliation output** — `npm run reconcile`; drift proves or disproves counter integrity.
+2. **Reconciliation output** — `pnpm reconcile`; drift proves or disproves counter integrity.
 3. **Logs and metrics for the window** — `requestId` correlation; guard rejections by code; sweep activity.
 
 Suggested alerts: readiness failing; 5xx rate; drift gauge above zero; sweep silent while stale Reserved requests exist.

@@ -8,13 +8,13 @@ How many concurrent copies of the same transitions stay correct. Data access is 
 |---|---|---|
 | Request row | status-preconditioned updateMany — count 1 wins the transition | lifecycle: one transition out of Reserved, at most once (invariant 8) |
 | Contract row | the usage increment takes the row lock first; gates 3–5 verified by read-back | the contract: ceiling, `maxPerCustomer`, allowlist (invariant 4) |
-| Capacity row | increment-then-verify per bundle resource | availability: no over-allocation (invariant 1) |
+| Capacity row | the increment runs against the capacity CHECK — exhaustion surfaces as the constraint violation, caught outside the failed transaction ([ADR 0014](../decisions/0014-orm-only-increment-then-verify.md)) | availability: no over-allocation (invariant 1) |
 
 A fourth arbitration point is structural: the unique (customer, Idempotency Key) index (invariant 10).
 
 ## One global lock order
 
-**Request row → contract row → capacity rows**, with capacity rows always taken in canonical (resource, region) order. The order is cycle-free by rank: no transaction waits for an earlier-rank row while holding a later-rank one — nobody holds a capacity row while waiting for the contract row, and nobody holds the contract row while waiting for the Request row. It applies to every shape: submit (no Request row yet, so it starts at the contract row), Confirm, Cancel, the sweep, and the lazy expiry on read.
+**Request row → contract row → capacity rows**, with capacity rows always taken in canonical (resource, region) order. The order is cycle-free by rank: no transaction waits for an earlier-rank row while holding a later-rank one — nobody holds a capacity row while waiting for the contract row, and nobody holds the contract row while waiting for the Request row. It applies to every shape: submit (no Request row yet, so it starts at the contract row), Confirm, Cancel, the sweep, and the lazy expiry on read — **including counter shifts**: transitions touch the contract row before capacity rows, never the reverse.
 
 ## Isolation
 
@@ -42,7 +42,7 @@ Two concurrent submits with the same (customer, key): both run the gates, both r
 
 | Race | Outcome |
 |---|---|
-| Two submits, last available unit | one increment-then-verify commits; the loser's verification fails → `INSUFFICIENT_CAPACITY`, full rollback ([ADR 0012](../decisions/0012-first-come-first-served-allocation.md)) |
+| Two submits, last available unit | one increment commits; the loser's increment hits the capacity CHECK → transaction aborts, caught outside → `INSUFFICIENT_CAPACITY`, rejection in a fresh transaction ([ADR 0012](../decisions/0012-first-come-first-served-allocation.md)) |
 | Two submits against the same ceiling | serialize on the contract row; the second's read-back rejects if it no longer fits |
 | Same key, same payload, concurrently | unique index arbitrates; the loser replays the original Request |
 | Same key, different payload | the loser reports a conflict |

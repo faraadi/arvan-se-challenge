@@ -35,7 +35,7 @@ All schema conventions — naming, identifiers, hashed API keys, the merged cont
 
 ### capacity — the (resource, region) pool
 `id` · `resourceId` · `regionId`; UNIQUE (`resourceId`, `regionId`) · `total` (bigint, CHECK ≥ 0) · `reserved` · `allocated`
-CHECK (`reserved ≥ 0 AND allocated ≥ 0 AND reserved + allocated ≤ total`) — invariant 1 as a database constraint. Totals are adjusted by internal operations directly in v1.
+CHECK (`reserved ≥ 0 AND allocated ≥ 0 AND reserved + allocated ≤ total`) — **invariant 1's enforcement**: capacity exhaustion surfaces from this constraint itself ([ADR 0014](../decisions/0014-orm-only-increment-then-verify.md) owner clarification), and a `total` lowered below current usage is refused by the same CHECK — ops waits for the drain. Totals are adjusted by internal operations directly in v1.
 
 ### customers
 `id` · `name` · `apiKeyHash` (unique) — the raw key is never stored.
