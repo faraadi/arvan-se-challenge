@@ -32,6 +32,18 @@ src/
 
 The root bootstrap (`main.ts`, `AppModule`) wires `configs`, `lib`, and the feature modules. **App-level vs library-level:** everything in `app/` knows the domain and owns tables; everything in `lib/` is reusable with zero domain knowledge — a `lib` module importing from `app/` is a boundary bug. The envelope interceptor, exception filter, and request logging live in `lib/http`; the auth and ownership guards in `lib/guards`; envelope `message` strings come from `i18n` catalogs — **English and Persian**, selected by `Accept-Language` with English fallback — never hard-coded ([ADR 0015](../decisions/0015-api-contract-conventions.md)).
 
+Every feature module follows the internal layout of [ADR 0020](../decisions/0020-file-and-folder-naming-conventions.md):
+
+```
+requests/
+├── controllers/    requests.controller.ts   (reserved: requests.admin.controller.ts, requests.webhook.controller.ts)
+├── providers/      requests.service.ts · requests-history.service.ts · requests.repository.ts
+├── dto/            create-request.dto.ts · paginate-request.dto.ts
+└── types/          interfaces and types
+```
+
+Casing: files and folders are lowercase kebab with dot-separated roles; classes, interfaces, and types are PascalCase; everything else is camelCase; database tables and columns are snake_case ([ADR 0018](../decisions/0018-schema-conventions.md)).
+
 ## Module hierarchy
 
 > **Decision — parent/child modules (project owner, 2026-11-30).** Feature modules compose child sub-modules; each child has its own folder structure (controller, service, repository, DTOs) and module class, registered by its parent — never hard-coded inside the parent's stub. Applied where it earns its keep: `catalog` parents `regions`, `resources`, `products`, and `offerings`. Small modules (`capacity`, `contracts`, `expiry-worker`) stay flat in v1 — the pattern is available to them, not mandatory.
