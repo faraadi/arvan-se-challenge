@@ -29,11 +29,12 @@ Every response — success or error, every status code — carries the same shap
 The envelope is applied by a single interceptor and exception filter in `lib/http` — no controller or service ever builds it by hand.
 
 - Field names are camelCase; quantities are in Base Units (millicores for CPU — [resource model](../domain/resource-model.md)); timestamps serialize as UTC RFC 3339 ([ADR 0008](../decisions/0008-expiry-time-rules.md)).
+- Every response is shaped by a dedicated response DTO transformed with class-transformer — a wire field exists only where the DTO declares `@Expose()`; ORM models never reach the API ([ADR 0021](../decisions/0021-response-dtos-serialization-boundary.md)).
 - Boundary validation rejects malformed payloads before any domain logic runs: no Request row, key untouched ([ADR 0009](../decisions/0009-persisted-rejection-outcomes.md)).
 
 ## Controller duties
 
-Every request passes through a controller; nothing reaches a service method directly. Controllers own exactly the HTTP concerns: payload/params/query validation (class-validator DTOs), access policy (the caller must own the resource), OpenAPI annotations, and mapping service results to the envelope. Business rules belong to services; data access belongs to repositories — the three-layer split is defined in [modules](modules.md).
+Every request passes through a controller; nothing reaches a service method directly. Controllers own exactly the HTTP concerns: payload/params/query validation (class-validator DTOs), access policy (the caller must own the resource), OpenAPI annotations, and mapping service results to response DTOs and the envelope via class-transformer ([ADR 0021](../decisions/0021-response-dtos-serialization-boundary.md)). Business rules belong to services; data access belongs to repositories — the three-layer split is defined in [modules](modules.md).
 
 ## OpenAPI discipline
 

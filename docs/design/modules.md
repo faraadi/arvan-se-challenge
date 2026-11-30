@@ -54,7 +54,7 @@ Casing: files and folders are lowercase kebab with dot-separated roles; classes,
 
 | Layer | Owns | Never does |
 |---|---|---|
-| **Controller** | routing; payload/params/query validation (class-validator DTOs); access policy/ACL (the caller must own the resource); OpenAPI annotations; mapping results to the envelope | business rules, SQL |
+| **Controller** | routing; payload/params/query validation (class-validator DTOs); access policy/ACL (the caller must own the resource); OpenAPI annotations; mapping results to response DTOs and the envelope ([ADR 0021](../decisions/0021-response-dtos-serialization-boundary.md)) | business rules, SQL |
 | **Service** | business rules; transaction orchestration; typed domain errors | HTTP concerns, raw SQL |
 | **Repository** | data access for the module's tables, including the increment-then-verify reservations ([ADR 0014](../decisions/0014-orm-only-increment-then-verify.md)) — ORM only | business decisions, HTTP |
 
