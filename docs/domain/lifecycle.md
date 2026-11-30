@@ -30,7 +30,7 @@ Every transition is **one transaction**: status change, counter effects, and exa
 |---|---|---|---|---|
 | ∅ → Reserved | Customer | all six submit gates pass ([product & contract model](product-and-contract-model.md)) | capacity.`reserved` += q × per-unit, per bundle resource; quota.`reserved` += q | `reserved` |
 | ∅ → Rejected | Customer | any submit gate fails; the failed gate's reason code is recorded ([product & contract model](product-and-contract-model.md)) | none — nothing held | `rejected` |
-| Reserved → Confirmed | Customer | status precondition `WHERE status = 'Reserved'` | capacity and quota: `reserved` −= q, `allocated` += q | `confirmed` |
+| Reserved → Confirmed | Customer | status precondition (`status = 'Reserved`) | capacity and quota: `reserved` −= q, `allocated` += q | `confirmed` |
 | Reserved → Cancelled | Customer | same precondition | capacity.`reserved` −=; quota.`reserved` −= | `cancelled` |
 | Reserved → Expired | System | same precondition **and** `expiry ≤ now` | capacity.`reserved` −=; quota.`reserved` −= | `expired` |
 
@@ -55,7 +55,7 @@ There is no Failed status ([ADR 0007](../decisions/0007-single-transaction-reque
 ### Expiry
 
 - Reservation TTL: system default from configuration (default **15 minutes**); optional per-request override **downward only** (`reservationTtlSeconds ≤ default`).
-- Enforced two ways with the same guarded statement — **lazy check on read** and **periodic sweep** by the expiration worker — so enforcement is safe with multiple instances and after restarts.
+- Enforced two ways with the same status-preconditioned transition — **lazy check on read** and **periodic sweep** by the expiration worker — so enforcement is safe with multiple instances and after restarts.
 - Expired Requests remain queryable forever (history requirement), and a customer can resubmit the same terms as a new Request under a new **Idempotency Key** — losing a Reservation costs one documented API operation, never a lost history.
 
 ## Reservation mechanics
@@ -76,7 +76,7 @@ A customer may Confirm at 14:59.99 while the sweep runs at 15:00. Both transitio
 
 ### Expiration after downtime
 
-After an outage, the sweep faces a backlog of stale Reserved Requests. It drains them in batches with the same guarded statement: requests that expired *during* the outage become Expired with their true deadlines, and their capacity and quota return immediately as Availability. Every drain is visible in the event log, so the recovery is explainable after the fact. Missed or repeated sweep runs are safe (invariant 12) — nothing needs manual cleanup. The clock is never paused or extended for Reservations whose Expiry fell during an outage ([ADR 0008](../decisions/0008-expiry-time-rules.md)): they expire with their true deadlines — a grace period would weaken the bounded Reservation guarantee, require the system to diagnose outages, and invite abuse. Customer recovery is one resubmission.
+After an outage, the sweep faces a backlog of stale Reserved Requests. It drains them in batches with the same status-preconditioned transition: requests that expired *during* the outage become Expired with their true deadlines, and their capacity and quota return immediately as Availability. Every drain is visible in the event log, so the recovery is explainable after the fact. Missed or repeated sweep runs are safe (invariant 12) — nothing needs manual cleanup. The clock is never paused or extended for Reservations whose Expiry fell during an outage ([ADR 0008](../decisions/0008-expiry-time-rules.md)): they expire with their true deadlines — a grace period would weaken the bounded Reservation guarantee, require the system to diagnose outages, and invite abuse. Customer recovery is one resubmission.
 
 ### Time & clocks
 

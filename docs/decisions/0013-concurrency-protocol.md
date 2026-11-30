@@ -1,6 +1,6 @@
 # 0013 — Concurrency protocol: serialization points, lock order, READ COMMITTED
 
-**Status:** Accepted (project owner, 2026-11-30)
+**Status:** Accepted (project owner, 2026-11-30) — mechanism superseded by [ADR 0014](0014-orm-only-increment-then-verify.md) (ORM-only data access, increment-then-verify); the lock order, READ COMMITTED isolation, and retry policy below stand unchanged.
 
 **Context:** Many instances may run the same transitions at once: submits racing for the last capacity unit, per-customer contract races, overlapping product bundles, sweeps racing customer Confirms. AGENTS.md §7.3 requires explicit transaction boundaries, lock acquisition order, deadlock behavior, and duplicate handling. One decision was deliberately deferred from the [product & contract model](../domain/product-and-contract-model.md): the backing mechanism for `maxPerCustomer`.
 

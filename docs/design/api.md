@@ -26,7 +26,7 @@ REST over HTTP, JSON, **versioned under `/v1/`** — every endpoint path carries
 - **`meta`** — everything that is not the main entity: pagination (cursor mode: `nextCursor`, `hasMore`; offset mode: `limit`, `offset`, `total`), counters, advisory notices.
 - **`ok`** — `true` on success, `false` on any error.
 - **`message`** — optional human text; the string comes from the i18n catalogs ([modules](modules.md)), never hard-coded.
-- **`error`** — the machine error code; present only when `ok` is false. Codes are the domain reason codes from [ADR 0009](../domain/product-and-contract-model.md) (`PRODUCT_INACTIVE`, `NOT_OFFERED_IN_REGION`, `CAPACITY_POOL_MISSING`, `QUANTITY_NOT_MULTIPLE`, `EXCEEDS_MAX_PER_REQUEST`, `NO_QUOTA_ROW`, `ACTIVE_REQUEST_CAP_REACHED`, `QUOTA_CEILING_EXCEEDED`, `INSUFFICIENT_CAPACITY`), the boundary codes (`INVALID_BODY`, `UNKNOWN_PRODUCT`, `UNKNOWN_REGION`, `MISSING_IDEMPOTENCY_KEY`, `QUANTITY_BELOW_MINIMUM`), and the transport codes (`IDEMPOTENCY_CONFLICT`, `TERMINAL_STATE_CONFLICT`, `NOT_FOUND`, `UNAUTHORIZED`).
+- **`error`** — the machine error code; present only when `ok` is false. Codes are the domain reason codes from [ADR 0009](../domain/product-and-contract-model.md) (`PRODUCT_INACTIVE`, `NOT_OFFERED_IN_REGION`, `CAPACITY_POOL_MISSING`, `QUANTITY_NOT_MULTIPLE`, `EXCEEDS_MAX_PER_REQUEST`, `NO_QUOTA_ROW`, `ACTIVE_REQUEST_CAP_REACHED`, `QUOTA_CEILING_EXCEEDED`, `INSUFFICIENT_CAPACITY`), the boundary codes (`INVALID_BODY`, `UNKNOWN_PRODUCT`, `UNKNOWN_REGION`, `MISSING_IDEMPOTENCY_KEY`, `QUANTITY_BELOW_MINIMUM`), and the transport codes (`IDEMPOTENCY_CONFLICT`, `TERMINAL_STATE_CONFLICT`, `NOT_FOUND`, `UNAUTHORIZED`, `RATE_LIMITED`).
 
 The envelope is applied by a single interceptor and exception filter in `lib/http` — no controller or service ever builds it by hand.
 
@@ -69,7 +69,7 @@ Headers: `Authorization`; `Idempotency-Key` (required, opaque). Body: `{ product
 
 ### GET /v1/capacity?region=
 
-Per resource in `data`: `total`, `reserved`, `allocated`, `available` — advisory; the authoritative check is the guarded statement inside submit (invariant 3).
+Per resource in `data`: `total`, `reserved`, `allocated`, `available` — advisory; the authoritative check is the increment-then-verify inside the submit transaction (invariant 3).
 
 Per product:
 
@@ -110,6 +110,7 @@ Resubmitting the terms of an Expired Request is one call: `POST /v1/requests` wi
 | `401` | unknown API key |
 | `404` | unknown id, or id owned by another customer |
 | `409` | idempotency-key mismatch; actions on terminal states |
+| `429` | rate limit exceeded — back off and retry (`Retry-After`; limits: [observability](observability.md)) |
 | `5xx` | transient infrastructure failure — retry-safe, nothing persisted |
 
 ## Deliberately absent

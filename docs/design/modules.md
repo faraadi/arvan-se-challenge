@@ -1,6 +1,6 @@
 # Module Boundaries
 
-The NestJS module map for the modular monolith. Boundaries mirror entity ownership ([entities](../domain/entities.md)); the database is authoritative; guarded SQL runs inside the repository of the module that owns the table ([ADR 0013](../decisions/0013-concurrency-protocol.md)). One deployable whose seams are the documented module interfaces (see [scaling](scaling.md) for where they would split).
+The NestJS module map for the modular monolith. Boundaries mirror entity ownership ([entities](../domain/entities.md)); the database is authoritative; all data access — including the increment-then-verify reservations — runs inside the repository of the module that owns the table ([ADR 0014](../decisions/0014-orm-only-increment-then-verify.md)). One deployable whose seams are the documented module interfaces (see [scaling](scaling.md) for where they would split).
 
 ## Folder structure
 
@@ -44,7 +44,7 @@ The root bootstrap (`main.ts`, `AppModule`) wires `configs`, `lib`, and the feat
 |---|---|---|
 | **Controller** | routing; payload/params/query validation (class-validator DTOs); access policy/ACL (the caller must own the resource); OpenAPI annotations; mapping results to the envelope | business rules, SQL |
 | **Service** | business rules; transaction orchestration; typed domain errors | HTTP concerns, raw SQL |
-| **Repository** | data access for the module's tables, including the guarded raw SQL ([ADR 0013](../decisions/0013-concurrency-protocol.md)) | business decisions, HTTP |
+| **Repository** | data access for the module's tables, including the increment-then-verify reservations ([ADR 0014](../decisions/0014-orm-only-increment-then-verify.md)) — ORM only | business decisions, HTTP |
 
 Cross-module calls go service → service through public interfaces; a repository is never called from outside its module.
 
@@ -54,13 +54,13 @@ Cross-module calls go service → service through public interfaces; a repositor
 |---|---|---|
 | `catalog` (regions, resources, products, offerings) | regions, resources, products, product_resources, product_offerings | listRegions, listProducts(region), productWithBundle(sku), offering checks |
 | `capacity` | capacity | reserveBundle(tx, items), commitReservation(tx, items), releaseReservation(tx, items), availability(region) |
-| `contracts` | customers, quotas | authenticate(apiKey), lockContract(tx, customer, product), contract gate evaluation, shiftUsage(tx, …) |
+| `contracts` | customers, quotas | authenticate(apiKey), reserveContract(tx, customer, product), contract gate evaluation, shiftUsage(tx, …) |
 | `requests` | requests, request_resources, request_events | submit, get, list, events, confirm, cancel, expireOne (the guarded transition) |
 | `expiry-worker` | — (claims via `requests.expireOne`) | the periodic sweep |
 
 ## Transaction wiring
 
-Follows directly from ADRs [0007](../decisions/0007-single-transaction-request-lifecycle.md) and [0013](../decisions/0013-concurrency-protocol.md): **the orchestrator owns the transaction; the table owners own the SQL.** The submit use case lives in the `requests` service. It opens the single transaction and passes it to the owners: `contracts.lockContract` runs `SELECT … FOR UPDATE` and evaluates gates 3–5; `capacity.reserveBundle` runs the guarded UPDATEs in canonical order — each executing through its own repository inside the shared transaction. `requests` then writes its own rows, snapshot, and event. Every repository executes SQL only on tables its module owns — no module ever touches another's tables — while all statements share the one transaction and the one global lock order. Confirm, Cancel, and Expiry use the same shape with fewer steps: `requests` runs the status guard, then calls `capacity` and `contracts` for the counter shifts.
+Follows directly from ADRs [0007](../decisions/0007-single-transaction-request-lifecycle.md) and [0013](../decisions/0013-concurrency-protocol.md): **the orchestrator owns the transaction; the table owners own the SQL.** The submit use case lives in the `requests` service. It opens the single transaction and passes it to the owners: `contracts.reserveContract` increments the usage row (taking its lock — the serialization point) and evaluates gates 3–5 by read-back; `capacity.reserveBundle` runs the reservation increments in canonical order — each executing through its own repository inside the shared transaction. `requests` then writes its own rows, snapshot, and event. Every repository executes SQL only on tables its module owns — no module ever touches another's tables — while all statements share the one transaction and the one global lock order. Confirm, Cancel, and Expiry use the same shape with fewer steps: `requests` runs the status guard, then calls `capacity` and `contracts` for the counter shifts.
 
 ## Dependency direction
 
@@ -74,10 +74,10 @@ No cycles by construction: `catalog`, `capacity`, and `contracts` never import `
 
 ## Rules
 
-- Guarded statements are parameterized raw SQL inside the owning module's repository ([ADR 0013](../decisions/0013-concurrency-protocol.md)); the ORM handles everything else.
+- All application data access is ORM, inside the owning module's repository; the reservation primitive is increment-then-verify — no raw SQL in code ([ADR 0014](../decisions/0014-orm-only-increment-then-verify.md)).
 - Services throw typed domain errors; the `lib/http` exception filter maps them to the envelope with the reason codes from [ADR 0009](../decisions/0009-persisted-rejection-outcomes.md).
 - Lazy expiry on read and the sweep both call the same guarded `requests.expireOne` — one transition implementation, two triggers.
-- The worker uses `@nestjs/schedule` plus the advisory-lock gate ([ADR 0013](../decisions/0013-concurrency-protocol.md)) — no process-local flags (AGENTS.md §7.5).
+- The worker uses `@nestjs/schedule` plus the `worker_lock` lease gate ([ADR 0014](../decisions/0014-orm-only-increment-then-verify.md)) — no process-local flags (AGENTS.md §7.5).
 
 ## Hand-offs
 

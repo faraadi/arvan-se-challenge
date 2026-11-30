@@ -1,6 +1,6 @@
 # Database Schema
 
-The physical contract for the domain model. PostgreSQL is the sole authority (AGENTS.md §7.2). The ORM is Prisma; guarded statements run as parameterized raw SQL ([ADR 0013](../decisions/0013-concurrency-protocol.md)). Follows [entities](../domain/entities.md) — Quota and QuotaUsage are merged here into one contract row (project owner, 2026-11-30), resolving the [allocation algorithm's](allocation-algorithm.md) schema hand-off.
+The physical contract for the domain model. PostgreSQL is the sole authority (AGENTS.md §7.2). The ORM is Prisma, and **all application data access is ORM-only — no raw SQL in code** ([ADR 0014](../decisions/0014-orm-only-increment-then-verify.md)); migrations remain SQL by nature. Follows [entities](../domain/entities.md) — Quota and QuotaUsage are merged here into one contract row (project owner, 2026-11-30), resolving the [allocation algorithm's](allocation-algorithm.md) schema hand-off.
 
 ## Conventions
 
@@ -41,7 +41,7 @@ CHECK (`reserved ≥ 0 AND allocated ≥ 0 AND reserved + allocated ≤ total`) 
 
 ### quotas — the contract row (merged)
 `id` · `customerId` · `productId`; UNIQUE (`customerId`, `productId`) · `ceiling` (bigint, CHECK ≥ 0) · `maxPerCustomer` (int, nullable, CHECK > 0) · `reserved` (bigint, CHECK ≥ 0) · `allocated` (bigint, CHECK ≥ 0)
-The maintained usage counters live on the same row as the contract knobs, so one `SELECT … FOR UPDATE` is the single serialization point for all contract checks ([ADR 0013](../decisions/0013-concurrency-protocol.md)). No CHECK ties usage to the ceiling — grandfathered reductions may legitimately stand above it ([ADR 0006](../decisions/0006-quota-contract-semantics.md)).
+The maintained usage counters live on the same row as the contract knobs, so one atomic usage increment is the single serialization point for all contract checks ([ADR 0014](../decisions/0014-orm-only-increment-then-verify.md)). No CHECK ties usage to the ceiling — grandfathered reductions may legitimately stand above it ([ADR 0006](../decisions/0006-quota-contract-semantics.md)).
 
 ### requests — the aggregate root
 `id` (uuid v7) · `customerId` · `productId` · `regionId` · `quantity` (bigint, CHECK ≥ 1 — defense in depth; primary enforcement is boundary validation, [ADR 0009](../decisions/0009-persisted-rejection-outcomes.md)) · `status` (`request_status`: reserved · confirmed · cancelled · expired · rejected) · `idempotencyKey` (opaque client string) · `payloadHash` · UNIQUE (`customerId`, `idempotencyKey`) · `reasonCode` (nullable) · `expiry` (timestamptz, nullable — set when Reserved) · `createdAt` · `updatedAt`
@@ -55,6 +55,10 @@ Written only when a Request becomes Reserved; never modified ([ADR 0005](../deci
 ### request_events — the append-only audit log
 `id` · `requestId` · `fromStatus` (nullable — creation) · `toStatus` · `actor` (`request_actor`: customer · system) · `reason` (nullable) · `occurredAt` (timestamptz)
 Index (`requestId`, `occurredAt`). Never updated, never deleted (invariant 14).
+
+### worker_lock — the sweep single-executor lease
+`id` · `name` (unique) · `lockedUntil` (timestamptz)
+One row (`sweep`). The sweeper takes a cycle by CAS — updateMany where `lockedUntil ≤ now`, set `lockedUntil = now + lease` ([ADR 0014](../decisions/0014-orm-only-increment-then-verify.md)); a dead instance's lease simply expires.
 
 ## Reconciliation
 

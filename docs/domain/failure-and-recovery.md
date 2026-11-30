@@ -32,7 +32,7 @@ A Failed status was deliberately rejected for the same reason ([lifecycle](lifec
 | Crash or deployment mid-transaction | the transaction rolls back; the prior status is kept | no partial Reservation; the database is the sole authority |
 | Database outage, then recovery | in-flight transactions fail cleanly; no partial state is left behind | the status is the resume state; retries are safe |
 | Reservations expired during an outage | the sweep drains the backlog with true deadlines | capacity returns immediately; each event shows the true expiry time |
-| Sweep restarted, run twice, run concurrently | the guarded statement makes repeats no-ops | invariant 12; nothing needs manual cleanup |
+| Sweep restarted, run twice, run concurrently | the status precondition makes repeats no-ops | invariant 12; nothing needs manual cleanup |
 | Transient Confirm failure | no-op; the Request stays Reserved | retry-safe by the status guard |
 | Poisoned state (a bug, not a blip) | never a customer status | observability and reconciliation (invariant 13) |
 
