@@ -1,18 +1,18 @@
 # Testing Strategy
 
-Tests are part of the implementation, not a final activity (AGENTS.md §11). Runner: **Vitest** with `@nestjs/testing` for module graphs and `supertest` for end-to-end calls (project owner, 2026-11-30).
+Tests are part of the implementation, not a final activity (AGENTS.md §11). Runner: **Vitest** with `@nestjs/testing` for module graphs and `supertest` for end-to-end calls ([ADR 0017](../decisions/0017-project-tooling-and-style.md)).
 
 ## Toolchain
 
 - **Vitest** for unit, integration, and e2e; supertest drives the HTTP surface.
 - **Database:** real PostgreSQL for integration and e2e — a dockerized service locally, a GitHub Actions service container in CI. Migrate, then truncate between suites.
-- **Coverage** (project owner, 2026-11-30): v8 coverage with thresholds — **≥ 90% lines and branches over `src/app` and `src/lib`; CI fails below.** Coverage matters, but the race suites are the real proof; the threshold keeps dead code out, the suites keep correctness in.
+- **Coverage:** v8 coverage with thresholds — **≥ 90% lines and branches over `src/app` and `src/lib`; CI fails below** ([ADR 0017](../decisions/0017-project-tooling-and-style.md)). Coverage matters, but the race suites are the real proof; the threshold keeps dead code out, the suites keep correctness in.
 
 ## Layers
 
 | Layer | Scope | Database |
 |---|---|---|
-| Unit | **every service, controller, and utility function** (project owner, 2026-11-30) | none — repositories mocked; controllers tested with mocked services |
+| Unit | every service, controller, and utility function ([ADR 0017](../decisions/0017-project-tooling-and-style.md)) | none — repositories mocked; controllers tested with mocked services |
 | Integration | repositories and the increment-then-verify statements, the submit transaction wiring, the race matrix, recovery | real PostgreSQL |
 | E2E | supertest against the full app; envelope asserted on every response | real PostgreSQL |
 

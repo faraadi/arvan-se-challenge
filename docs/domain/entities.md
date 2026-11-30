@@ -25,10 +25,10 @@ One line of a Product's **Resource Bundle**: (product, resource, quantity consum
 ## Customers & limits
 
 ### Customer
-An organization submitting **Requests**. Attributes: identifier and a **hashed** API key — the raw key is never stored (see [database schema](../design/database-schema.md)) — acting as the identity stand-in; production identity must come from a trusted authentication context (out of scope per the challenge).
+An organization submitting **Requests**. Attributes: identifier and a **hashed** API key — the raw key is never stored ([ADR 0018](../decisions/0018-schema-conventions.md)) — acting as the identity stand-in; production identity must come from a trusted authentication context (out of scope per the challenge).
 
 ### Quota
-(customer, product): the contract row granting the Product, across all Regions — carries the usage ceiling in product units, the optional `maxPerCustomer` cap on Active Requests (Confirmed + Reserved), and the maintained usage counters `reserved` and `allocated` (product units). Same discipline as Capacity: write-time guards, non-negativity, reconciliation against Request facts. A ceiling may change over a contract's life; reservations are guarded against the *current* ceiling at submit time. One physical row carries the contract knobs and the usage counters ([database schema](../design/database-schema.md)).
+(customer, product): the contract row granting the Product, across all Regions — carries the usage ceiling in product units, the optional `maxPerCustomer` cap on Active Requests (Confirmed + Reserved), and the maintained usage counters `reserved` and `allocated` (product units). Same discipline as Capacity: write-time guards, non-negativity, reconciliation against Request facts. A ceiling may change over a contract's life; reservations are guarded against the *current* ceiling at submit time. One merged row carries the contract knobs and the usage counters ([ADR 0018](../decisions/0018-schema-conventions.md)).
 
 ## The Request aggregate
 

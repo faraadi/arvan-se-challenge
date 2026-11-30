@@ -9,7 +9,7 @@ The NestJS module map for the modular monolith. Boundaries mirror entity ownersh
 ```
 src/
 ├── configs/            # configuration files — validated and typed at startup
-├── i18n/               # message catalogs for human-facing texts (the API envelope's `message`)
+├── i18n/               # message catalogs — English and Persian ([ADR 0015](../decisions/0015-api-contract-conventions.md))
 ├── types/              # shared TypeScript types and interfaces
 ├── app/                # feature modules — the application and its tables
 │   ├── catalog/        #   parent module
@@ -30,7 +30,7 @@ src/
     └── utils/
 ```
 
-The root bootstrap (`main.ts`, `AppModule`) wires `configs`, `lib`, and the feature modules. **App-level vs library-level:** everything in `app/` knows the domain and owns tables; everything in `lib/` is reusable with zero domain knowledge — a `lib` module importing from `app/` is a boundary bug. The envelope interceptor, exception filter, and request logging live in `lib/http`; the auth and ownership guards in `lib/guards`; envelope `message` strings come from `i18n` catalogs, never hard-coded.
+The root bootstrap (`main.ts`, `AppModule`) wires `configs`, `lib`, and the feature modules. **App-level vs library-level:** everything in `app/` knows the domain and owns tables; everything in `lib/` is reusable with zero domain knowledge — a `lib` module importing from `app/` is a boundary bug. The envelope interceptor, exception filter, and request logging live in `lib/http`; the auth and ownership guards in `lib/guards`; envelope `message` strings come from `i18n` catalogs — **English and Persian**, selected by `Accept-Language` with English fallback — never hard-coded ([ADR 0015](../decisions/0015-api-contract-conventions.md)).
 
 ## Module hierarchy
 

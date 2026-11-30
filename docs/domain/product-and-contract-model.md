@@ -49,9 +49,7 @@ One Quota row per (customer, product) — the contract's grant of a Product, acr
 
 - **No Quota row = the Product is not available to that customer.** Contracts are an allowlist — a customer cannot order what the contract does not grant ([ADR 0006](../decisions/0006-quota-contract-semantics.md)).
 - **Reductions are grandfathered:** existing Reservations and Allocations stand above a lowered ceiling, and Active Requests stand above a lowered `maxPerCustomer`; only new Requests are checked against current values at submit time. The system never force-releases customer state to satisfy a reduced contract ([ADR 0006](../decisions/0006-quota-contract-semantics.md)).
-- Enforcement is concurrency-safe: all per-(customer, product) checks serialize on the Quota row inside the submit transaction (lock-ordering and deadlocks are covered in the concurrency design document). The Active-Request count is evaluated inside the same transaction; its backing mechanism (maintained counter vs count under the row lock) is decided in the design phase.
-
-`maxPerCustomer` is a contract parameter stored in the Quota row, per (customer, product) ([ADR 0006](../decisions/0006-quota-contract-semantics.md)): the maximum number of a customer's **Active Requests** — **Confirmed** (in use) or **Reserved** (not yet finalized) — for that Product. Cancelled, Expired, and Rejected never count. A new Request is rejected when the cap is reached; null = no cap. It complements `ceiling`: the ceiling caps quantity in product units, `maxPerCustomer` caps request count.
+- Enforcement is concurrency-safe: all per-(customer, product) checks serialize on the contract row inside the submit transaction (lock-ordering and deadlocks are covered in the concurrency design document). The Active-Request count is evaluated inside the same transaction; its backing mechanism (maintained counter vs count under the row lock) is decided in the design phase.
 
 ## Where the challenge's rules land
 

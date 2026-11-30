@@ -1,25 +1,20 @@
 # Project Setup & Tooling
 
-How the project runs — for humans and agents. All decisions on this page are project-owner approved (2026-11-30).
+How the project runs — for humans and agents. The tooling and style contract is recorded in [ADR 0017](../decisions/0017-project-tooling-and-style.md); this page keeps the operational detail.
 
 ## Runtime and package management
 
 - **Node.js 24** — pinned everywhere: `.nvmrc` (`24`), `engines.node` in `package.json`, CI on 24.
 - **pnpm via corepack** — `packageManager` field pinned in `package.json`; lockfile committed; pnpm scripts are the single runner (no Makefile).
-- **Prisma client** is generated on `postinstall`.
+- **Prisma client** is generated on `postinstall`; unknown or missing environment variables fail startup validation (AGENTS.md §8).
 
 ## Code style
 
-> **Decision — ESLint owns formatting; no Prettier (project owner, 2026-11-30).**
-
-- `@stylistic/eslint-plugin`: **tabs (width 4)**, **single quotes**, **semicolons not required** (`semi: 'never'`).
-- `typescript-eslint` strict rules on top of TypeScript `strict` + `noUncheckedIndexedAccess`.
-- **`eslint-plugin-boundaries`**: the module rules from [modules](modules.md) are enforced mechanically — no app module reaches into another's internals; `lib` never imports from `app`; violations fail lint and CI.
-- **husky + lint-staged**: ESLint runs on changed files at commit; **commitlint** enforces conventional commits.
+ESLint owns formatting — no Prettier. `@stylistic/eslint-plugin`: **tabs (width 4)**, **single quotes**, **semicolons not required** (`semi: 'never'`). `typescript-eslint` strict on top of TypeScript `strict` + `noUncheckedIndexedAccess`. **`eslint-plugin-boundaries`** mechanically enforces the module rules from [modules](modules.md) — violations fail lint and CI. husky + lint-staged run ESLint on changed files at commit; commitlint enforces conventional commits.
 
 ## Migrations and seeding
 
-> **Decision — migrations run as a separate step, never inside an application instance (project owner, 2026-11-30).** In a multi-instance deployment, pods do not migrate or seed. A migration job/container runs once, to completion, before instances start (compose: a one-shot `migrate` service the app depends on via `service_completed_successfully`; the Kubernetes equivalent — a Job or initContainer — is noted in the scaling discussion).
+Migrations run as a **separate step, never inside an application instance** — a migration job/container runs once, to completion, before instances start (compose: a one-shot `migrate` service the app depends on via `service_completed_successfully`; the Kubernetes equivalent — a Job or initContainer — is noted in the scaling discussion).
 
 - **Author-time (development):** `pnpm prisma migrate dev --create-only --name <name>` — generates the migration SQL for review; the SQL is edited at this step for what Prisma cannot express (native enums, CHECK constraints, the partial index) and committed.
 - **Runtime (local and production, identical):** `pnpm prisma migrate deploy` — applies committed migrations; no drift detection, no interactive prompts.
@@ -34,7 +29,7 @@ How the project runs — for humans and agents. All decisions on this page are p
 
 ## Environment
 
-`.env.example` lists every knob; unknown or missing variables fail startup validation (AGENTS.md §8):
+`.env.example` lists every knob:
 
 | Variable | Controls | Default |
 |---|---|---|

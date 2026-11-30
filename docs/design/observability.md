@@ -1,10 +1,10 @@
 # Observability
 
-The challenge requires that behavior after recovery is explainable and inspectable. This document turns that into concrete tools — and starts with where to find them.
+The challenge requires that behavior after recovery be explainable and inspectable. This document turns that into concrete tools — and starts with where to find them. The observability contract is recorded in [ADR 0016](../decisions/0016-observability-contract.md).
 
 ## The toolbox (find it fast)
 
-> **Decision — the toolbox must be discoverable (project owner, 2026-11-30).** Anyone running the project finds every operational tool in one place:
+Anyone running the project finds every operational tool in one place:
 
 | Tool | Where | What it answers |
 |---|---|---|
@@ -15,11 +15,11 @@ The challenge requires that behavior after recovery is explainable and inspectab
 | `npm run reconcile` | CLI | are the maintained counters equal to the facts (both drift checks from [schema](database-schema.md)) |
 | `npm run test` | CLI | the full suite incl. the race matrix ([testing strategy](../testing/strategy.md)) |
 
-Root README quickstart repeats this table (Phase 4). Health and metrics live at root level, **not** under `/v1/` — they are the ops surface, not the API contract (project owner, 2026-11-30).
+The root README quickstart repeats this table. Health and metrics live at root level, **not** under `/v1/` — they are the ops surface, not the API contract.
 
 ## Logging
 
-> **Decision — structured JSON logs in rotating files (project owner, 2026-11-30).** pino writes JSON lines to rotating files (daily rotation, retention configurable; containers can switch the transport to stdout via env). Levels: `http`, `info`, `warn`, `error`, `fatal` (`debug` in development). Every line carries at least:
+pino writes JSON lines to rotating files (daily rotation, retention via `LOG_RETENTION_DAYS`; containers can switch the transport to stdout via env). Levels: `http`, `info`, `warn`, `error`, `fatal` (`debug` in development). Every line carries at least:
 
 ```json
 {
@@ -39,19 +39,14 @@ Root README quickstart repeats this table (Phase 4). Health and metrics live at 
 
 ## Metrics (`prom-client` → `/metrics`)
 
-- HTTP: request counter and latency histogram labeled by route template, method, status — never raw ids (cardinality discipline: bounded label sets only).
+- HTTP: request counter and latency histogram labeled by route template, method, status — never raw ids (bounded label sets only).
 - Domain: transitions counter by type; **guard rejections by reason code**; idempotent replays; lazy expiries.
 - Sweep: cycles run / skipped (worker_lock lease), expired transitions, no-op repeats.
 - Health of the data: reconciliation drift gauge (expected 0 — alert above), DB pool utilization.
 
 ## Rate limiting and throttling
 
-> **Decision — throttling on critical endpoints (project owner, 2026-11-30).** `@nestjs/throttler`:
-
-- Global default: 300 requests/min per API key.
-- Stricter buckets where the guarded transactions are expensive: `POST /v1/requests` 30/min; confirm and cancel 30/min; capacity view 120/min.
-- Exceeded → `429` with the envelope (`error: RATE_LIMITED`) and a `Retry-After` header.
-- In-memory store in v1: the limit is per-instance (an approximation under multi-instance deployment). A shared store would be a new documented decision — no Redis without a requirement (AGENTS.md §7.5).
+`@nestjs/throttler`: a global default of 300 requests/min per API key; stricter buckets where the guarded transactions are expensive — `POST /v1/requests`, confirm, and cancel at 30/min; the capacity view at 120/min. Exceeded → `429` with the envelope (`error: RATE_LIMITED`) and a `Retry-After` header. The store is in-memory in v1: the limit is per-instance (an approximation under multi-instance deployment); a shared store would be a new documented decision — no Redis without a requirement (AGENTS.md §7.5).
 
 ## The explainability kit
 
