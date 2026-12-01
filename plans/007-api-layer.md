@@ -31,3 +31,26 @@
 5. `pnpm lint`, `pnpm typecheck`, and the coverage gate (≥90) all green.
 
 **Verification:** run the full suite twice; include a sample 201 `reserved` response, the 409 body, and the Persian 400 message in the completion report.
+
+---
+
+## Completion report (2026-12-01)
+
+All four phases executed and validated (phases 1–3 by sub-agents with owner-side review; phase 4 taken over directly). Final state:
+
+- **Files:** the four controllers (`regions`, `products`, `capacity`, `requests`) with response DTOs per ADR 0021; `main.ts` now exports `configureApp` (`/v1` prefix + global ValidationPipe) and `configureSwagger` (`/docs`, `/docs-json`); `ContractsModule` is `@Global` so the lib `AuthGuard`'s `CUSTOMER_RESOLVER` seam resolves everywhere; e2e suite `test/e2e/{reads,journey,errors,openapi}.spec.ts` + `support/{app,assert,reset,throttle-env}.ts`.
+- **Bugs the e2e pass caught:** `confirm`/`cancel` returned the POST-default `201` instead of the pinned `200` (fixed with `@HttpCode(200)`); and the throttler-metadata test needed the handler-function metadata read.
+- **Test-hygiene additions:** `--no-file-parallelism` on the `test`/`test:e2e` scripts (exact capacity-delta assertions + shared DB), and `support/reset.ts` wipes request rows + zeroes derived counters before each journey/error run — accumulated CONFIRMED rows count against seeded `maxPerCustomer` caps forever, which would break later runs otherwise.
+- **Gates (all observed green, twice where noted):** `pnpm lint`, `pnpm typecheck`, `pnpm test:unit` (309/309; coverage 99.52% lines / 94.53% branches, gate ≥90), `pnpm test:int` (46/46), `pnpm test:e2e` ×2 (39/39), `pnpm test` (394/394).
+- **Sample bodies:** 201 `reserved` → `{ data: { id, status: RESERVED, productSku: vm-s, regionCode: shiraz, quantity: 2 (number), expiry, reasonCode: null, createdAt, updatedAt }, meta: {}, ok: true }`; 409 → `{ data: null, meta: {}, ok: false, message: "The same idempotency key was reused with a different payload.", error: IDEMPOTENCY_CONFLICT }`; Persian 400 → `message: "سرصفحه Idempotency-Key الزامی است."` with `error: MISSING_IDEMPOTENCY_KEY`.
+- **Known limitation:** structurally malformed query values (e.g. `limit=abc`) surfaced as `INVALID_BODY` (the global pipe preempts param pipes); the pinned semantic rules (mixed pagination, region required) correctly yield `INVALID_QUERY`.
+
+## Review round (2026-12-01, post-completion)
+
+Owner-side review findings, all fixed and re-verified:
+
+1. **Dead validation plumbing** — the param-level pipes could never fire (Nest runs global pipes first); `bodyExceptionFactory`'s min branch was dead code and `limit=abc → INVALID_BODY` was the visible symptom. Replaced by one type-aware global `EnvelopeValidationPipe` (`lib/pipes/`, query/param → `INVALID_QUERY`, body → `INVALID_BODY`); value rules stay controller-owned. Runtime-verified: `limit=abc → INVALID_QUERY`, `quantity 0 → QUANTITY_BELOW_MINIMUM`.
+2. **E2e bootstrap drift** — `support/app.ts` re-implemented prefix + pipe; now calls `configureApp` from `main.ts`.
+3. **Legacy route warning** — `forRoutes('*')` → `forRoutes('{*path}')` (`lib/modules/http/http.module.ts`); boot is warning-free.
+4. **Test scheduling scoped** — vitest `projects` (`unit`/`integration`/`e2e`); `fileParallelism: false` on e2e only; `--no-file-parallelism` removed from the scripts.
+5. **Inventory ratified** (files beyond the original list, all documented in [ADR 0023](../docs/decisions/0023-global-validation-boundary.md), **Proposed**): `src/lib/pipes/` (new, amends ADR 0020's tree), `src/lib/modules/http/http.module.ts`, `package.json` scripts (incl. `start` → `dist/src/main.js`), vitest.config.ts projects, the five module files declaring controllers, `ContractsModule` `@Global`, `lib/utils/serialize.ts` list overload, `test/integration/support/harness.ts` (+MetricsModule), `test/e2e/support/`. Pre-existing owner changes left untouched: `tsconfig.json` (`strictPropertyInitialization: false`), `docs/design/scaling.md`, `docs/README.md` index row for 007.

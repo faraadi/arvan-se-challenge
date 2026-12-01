@@ -12,6 +12,7 @@ import { PrismaModule } from '@/lib/modules/prisma/prisma.module'
 import { ContractsModule } from '@/app/contracts/contracts.module'
 import { reservationsConfig } from '@/configs/reservations.config'
 import { PrismaService } from '@/lib/modules/prisma/prisma.service'
+import { MetricsModule } from '@/lib/modules/metrics/metrics.module'
 import { RequestsService } from '@/app/requests/providers/requests.service'
 
 import { TEST_DATABASE_URL } from './env'
@@ -75,6 +76,9 @@ export async function createRequestsModule(): Promise<RequestsTestContext> {
 		imports: [
 			ConfigModule.forRoot({ isGlobal: true, load: [reservationsConfig] }),
 			PrismaModule,
+			// The /v1 controllers declare @UseGuards(AuthGuard), whose guard class
+			// is instantiated at module init and injects MetricsService.
+			MetricsModule,
 			CatalogModule,
 			CapacityModule,
 			ContractsModule,

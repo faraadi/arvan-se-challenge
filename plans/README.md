@@ -8,13 +8,13 @@ Task-specific, executable plans in the AGENTS.md §13 format. Sequenced: each pl
 
 | # | Plan | Summary | State |
 |---|---|---|---|
-| 001 | [Scaffold & tooling](001-scaffold-and-tooling.md) | pnpm + Node 24, ESLint (stylistic + boundaries) + Vitest config, docker + compose + CI, validated bootstrap | TODO |
-| 002 | [Schema, migrations, seed](002-schema-migrations-seed.md) | all tables with enums/CHECKs/partial index, idempotent seed, reconcile CLI | TODO |
-| 003 | [Shared library & ops endpoints](003-shared-library.md) | lib/ (prisma, logger, i18n en/fa, envelope, guards), health/metrics/throttling | TODO |
-| 004 | [Catalog, capacity, contracts](004-catalog-capacity-contracts.md) | reference-data reads, increment-then-verify reservation primitives, unit tests | TODO |
-| 005 | [Requests: submit, transitions, events](005-requests-submit-and-transitions.md) | the aggregate, six gates, idempotency, confirm/cancel/expireOne, the race suite | TODO |
-| 006 | [Expiry worker & recovery](006-expiry-worker.md) | worker_lock lease, claim loop, backlog drain, redundant-run tests | TODO |
-| 007 | [API layer](007-api-layer.md) | all 9 endpoints with DTOs + OpenAPI, dual pagination, e2e journey | TODO |
+| 001 | [Scaffold & tooling](001-scaffold-and-tooling.md) | pnpm + Node 24, ESLint (stylistic + boundaries) + Vitest config, docker + compose + CI, validated bootstrap | DONE |
+| 002 | [Schema, migrations, seed](002-schema-migrations-seed.md) | all tables with enums/CHECKs/partial index, idempotent seed, reconcile CLI | DONE |
+| 003 | [Shared library & ops endpoints](003-shared-library.md) | lib/ (prisma, logger, i18n en/fa, envelope, guards), health/metrics/throttling | DONE |
+| 004 | [Catalog, capacity, contracts](004-catalog-capacity-contracts.md) | reference-data reads, increment-then-verify reservation primitives, unit tests | DONE |
+| 005 | [Requests: submit, transitions, events](005-requests-submit-and-transitions.md) | the aggregate, six gates, idempotency, confirm/cancel/expireOne, the race suite | DONE |
+| 006 | [Expiry worker & recovery](006-expiry-worker.md) | worker_lock lease, claim loop, backlog drain, redundant-run tests | DONE |
+| 007 | [API layer](007-api-layer.md) | all 9 endpoints with DTOs + OpenAPI, dual pagination, e2e journey | DONE (2026-12-01) |
 | 008 | [Finalization](008-finalization.md) | root README with quickstart + dev tokens, full CI green, evaluator walkthrough | TODO |
 
 Time budget (owner-set): **3–4 hours total**; plans are sized for ~25–30 minutes each. Plans 005 and 007 are the heaviest — their internal phases are sized so sub-agents can take one phase each, giving a built-in verification layer.

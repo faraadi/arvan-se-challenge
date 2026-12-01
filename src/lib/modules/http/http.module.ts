@@ -39,6 +39,6 @@ import { ResponseEnvelopeInterceptor } from '@/lib/interceptors/response-envelop
 })
 export class HttpModule implements NestModule {
 	configure(consumer: MiddlewareConsumer): void {
-		consumer.apply(RequestLogMiddleware).forRoutes('*')
+		consumer.apply(RequestLogMiddleware).forRoutes('{*path}')
 	}
 }
