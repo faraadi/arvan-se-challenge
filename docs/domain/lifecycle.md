@@ -83,8 +83,8 @@ After an outage, the sweep faces a backlog of stale Reserved Requests. It drains
 The expiry race and all time arithmetic are timezone-immune by construction ([ADR 0008](../decisions/0008-expiry-time-rules.md)):
 
 1. **All timestamps are absolute instants** — `timestamptz` in UTC, never naive local times; the database session timezone is pinned to UTC for deterministic rendering.
-2. **Expiry is evaluated by the database** — `expiry ≤ now()` runs in SQL against the DB clock. One clock authority: application instances with skewed clocks or different time zones decide nothing about correctness.
-3. **Customers send durations, never wall-clock times** — the API takes `reservationTtlSeconds`; the system computes `expiry = now() + ttl` in the same clock domain.
+2. **Expiry is evaluated atomically in SQL against an application-supplied reference instant** — the guarded `updateMany` compares `expiry ≤ reference` in the database, but the reference is `new Date()` from the expiring instance, because ADR 0014 keeps application data access ORM-only and Prisma cannot express `now()` in a predicate ([ADR 0022](../decisions/0022-expiry-reference-instant-application-clock.md)). Consequence: instances must run NTP; clock skew shifts expiry timing by the skew. The database still arbitrates the transition atomically; it does not independently choose the reference instant.
+3. **Customers send durations, never wall-clock times** — the API takes `reservationTtlSeconds`; the system computes `expiry = application now + ttl`.
 
 Follow-ups land in later topics: database schema (timestamptz columns, UTC session, `TZ=UTC` containers) and API (timestamps serialized as UTC RFC 3339).
 

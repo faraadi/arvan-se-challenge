@@ -1,6 +1,6 @@
 # 0008 — Expiry time rules: absolute instants, database clock, no grace period
 
-**Status:** Accepted (project owner, 2026-11-29)
+**Status:** Accepted (project owner, 2026-11-29) — the database-clock part is superseded by [ADR 0022](0022-expiry-reference-instant-application-clock.md) (owner decision, 2026-12-01).
 
 **Context:** Expiry must be decided under clock skew between instances, multiple time zones, and outages. Three questions: which clock is authoritative, what customers send, and whether Reservations whose deadline passed during an outage get extra time.
 

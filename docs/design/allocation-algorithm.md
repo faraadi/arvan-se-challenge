@@ -20,7 +20,7 @@ A submit rejected at a contract gate never touches capacity rows — contention 
 
 Confirm, Cancel, and Expiry share one shape — a **status-preconditioned update** plus counter shifts and one event, in one transaction:
 
-- `updateMany({ where: { id, status: 'Reserved' } })` — Expiry adds `expiry ≤ now`. **Count 1 wins the transition; count 0 means a terminal state or a lost race** — the caller learns the current status ([lifecycle rules](../domain/lifecycle.md)).
+- `updateMany({ where: { id, status: 'Reserved' } })` — Expiry adds `expiry ≤ now`, where `now` is the application-supplied reference instant ([ADR 0022](../decisions/0022-expiry-reference-instant-application-clock.md)). **Count 1 wins the transition; count 0 means a terminal state or a lost race** — the caller learns the current status ([lifecycle rules](../domain/lifecycle.md)).
 - The winner shifts counters **in the global lock order — contract row first, then capacity rows**: `contracts` before `capacity` in every shape (submit, Confirm, Cancel, Expiry), quantities read from the RequestResource snapshot, never the live bundle ([ADR 0005](../decisions/0005-millicore-cpu-and-stored-expansion-snapshot.md)): Confirm moves `reserved −= q` / `allocated += q`; Cancel and Expiry return `reserved −= q`. The shifts need no availability check — the quantities are already exclusively held, and the CHECK constraints protect non-negativity.
 
 **Funds seam ([ADR 0011](../decisions/0011-charging-extension-wallet-in-same-datastore.md)).** When charging arrives, Capture joins the Confirm transaction after the status precondition: Confirmed and captured commit together, or neither does.

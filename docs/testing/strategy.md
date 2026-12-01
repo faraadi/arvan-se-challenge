@@ -5,7 +5,7 @@ Tests are part of the implementation, not a final activity (AGENTS.md §11). Run
 ## Toolchain
 
 - **Vitest** for unit, integration, and e2e; supertest drives the HTTP surface.
-- **Database:** real PostgreSQL for integration and e2e — a dockerized service locally, a GitHub Actions service container in CI. Migrate, then truncate between suites.
+- **Database:** real PostgreSQL for integration and e2e — a dockerized service locally, a GitHub Actions service container in CI. Migrate and seed once; each integration suite creates isolated fixtures and removes them in FK-safe order, so parallel suites never truncate shared seed rows.
 - **Coverage:** v8 coverage with thresholds — **≥ 90% lines and branches over `src/app` and `src/lib`; CI fails below** ([ADR 0017](../decisions/0017-project-tooling-and-style.md)). Coverage matters, but the race suites are the real proof; the threshold keeps dead code out, the suites keep correctness in.
 
 ## Layers
