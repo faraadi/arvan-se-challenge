@@ -27,7 +27,7 @@ module/
 
 A module creates **only the files it needs**. The admin and webhook controllers are reserved names — v1 has neither (no admin API; integration is inbound-only per [ADR 0004](0004-inbound-only-integration.md)) — created only when such endpoints appear. The ops endpoints (health, metrics) live in one small `src/app/ops/` module, not per-module admin controllers.
 
-**`lib/` modules stay flat** (`prisma.module.ts` + `prisma.service.ts` in one folder) — they are single-purpose, and the per-module layout would be ceremony.
+**`lib/` follows its own pinned tree** (owner revision, 2026-12-01 — supersedes the earlier flat-lib decision): `modules/` (prisma, logger, metrics, http — each a folder with its module + service files), `guards/` (actual guards only), `filters/`, `interceptors/`, `middlewares/`, `decorators/`, `utils/`. A module that belongs in lib lives under `lib/modules/<name>/`; nothing may be created outside the tree. Feature modules gain a **`guards/` folder** — guards are not providers (e.g. `src/app/ops/guards/ops-throttler.guard.ts`).
 
 **Casing:**
 

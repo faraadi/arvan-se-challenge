@@ -146,4 +146,19 @@ export default tseslint.config([
 			],
 		},
 	},
+	{
+		name: 'lib-must-not-import-app',
+		files: ['src/lib/**/*.ts'],
+		rules: {
+			'no-restricted-imports': ['error', {
+				patterns: [
+					{
+						group: ['@/app', '@/app/*', '@/app/**', '**/app/**'],
+						message:
+							'src/lib must never import src/app (ADR 0020): the dependency direction is app → lib. Move shared code into src/lib or invert the dependency.',
+					},
+				],
+			}],
+		},
+	},
 ])

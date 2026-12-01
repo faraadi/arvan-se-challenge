@@ -1,7 +1,14 @@
+import { join } from 'node:path'
+
 import { Module } from '@nestjs/common'
 import { ConfigModule } from '@nestjs/config'
+import { AcceptLanguageResolver, I18nJsonLoader, I18nModule } from 'nestjs-i18n'
 
-import { HealthController } from '@/app/app.controller'
+import { OpsModule } from '@/app/ops/ops.module'
+import { HttpModule } from '@/lib/modules/http/http.module'
+import { LoggerModule } from '@/lib/modules/logger/logger.module'
+import { PrismaModule } from '@/lib/modules/prisma/prisma.module'
+import { MetricsModule } from '@/lib/modules/metrics/metrics.module'
 import {
 	appConfig,
 	databaseConfig,
@@ -23,7 +30,20 @@ import {
 				throttlingConfig,
 			],
 		}),
+		I18nModule.forRoot({
+			fallbackLanguage: 'en',
+			loader: I18nJsonLoader,
+			loaderOptions: {
+				path: join(process.cwd(), 'src/i18n/locales'),
+				watch: false,
+			},
+			resolvers: [new AcceptLanguageResolver()],
+		}),
+		PrismaModule,
+		LoggerModule,
+		MetricsModule,
+		HttpModule,
+		OpsModule,
 	],
-	controllers: [HealthController],
 })
 export class AppModule {}

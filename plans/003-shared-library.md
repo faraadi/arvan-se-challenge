@@ -1,35 +1,70 @@
-# Plan 003 — Shared library & ops endpoints
+# Plan 003 — Shared library & ops endpoints (revision 2)
 
-> **Executor rules:** git belongs to the project owner only — never add, stage, or commit. Touch only the files listed here; other agents and the owner may be working in parallel. Run all verification commands before reporting done.
+> **Owner revision (2026-12-01):** restructures `src/lib` into the pinned tree, splits the catch-all exception filter into three focused filters, replaces the hand-rolled i18n with the official `nestjs-i18n` package, merges the ops controllers, and moves the throttler guard out of `providers/`. This text replaces the previous plan in full; the existing implementation is reworked, not preserved. Do not create files outside this plan's inventory — no helper files, no extra abstractions. If logic seems to want a new file, put it in the file it serves.
 
-**Goal:** `src/lib/` complete (prisma, logger, i18n, envelope, guards) plus the ops endpoints — `/healthz`, `/readyz`, `/metrics` — with throttling configured.
+> **Executor rules:** git belongs to the owner only — never add, stage, or commit. Touch only the files listed here. Never weaken a test, a lint rule, or a config to make something pass. Report real command output.
 
-**Scope:** library modules only; no feature module (catalog/capacity/contracts/requests arrive in plans 004+). One seam is pinned below: the auth guard's customer lookup.
+**Goal:** the same behavioral contract (ADR-0015/0016 — envelope, codes, log schema, en/fa messages, health/metrics/throttling) in the pinned structure below.
 
-**Dependencies/decisions:** plans 001 + 002. Read first: [modules](../docs/design/modules.md) (folder structure, lib-never-imports-app), [api](../docs/design/api.md) (envelope, codes, logging), [ADR 0015](../docs/decisions/0015-api-contract-conventions.md), [ADR 0016](../docs/decisions/0016-observability-contract.md), [observability](../docs/design/observability.md) (log line schema, toolbox).
+**Dependencies/decisions:** [ADR-0020](../docs/decisions/0020-file-and-folder-naming-conventions.md) as revised today (lib tree + module `guards/` folders), [ADR-0015](../docs/decisions/0015-api-contract-conventions.md), [ADR-0016](../docs/decisions/0016-observability-contract.md), [api](../docs/design/api.md), [observability](../docs/design/observability.md). Behavior verified in the 003 review must keep passing.
 
-**Files (create only these):**
-- `src/lib/prisma/` — `prisma.module.ts`, `prisma.service.ts` (extends PrismaClient; connects on init; shutdown hook)
-- `src/lib/logger/` — pino with rotating files (daily, `LOG_RETENTION_DAYS`), levels `http|info|warn|error|fatal`; request-scoped context via AsyncLocalStorage holding `requestId` (generated per request, `X-Request-Id` honored)
-- `src/lib/i18n/` — `en.ts` + `fa.ts` catalogs (a message key for every error code in api.md), `message-resolver.ts` (`resolve(code, locale)`; locale from `Accept-Language`, fallback `en`)
-- `src/lib/dto/` — `envelope.ts` (`Envelope<T> = { data: T | null; meta: Record<string, unknown>; ok: boolean; message?: string; error?: string }`), `error-codes.ts` (all codes from api.md), `serialize.ts` (the class-transformer wrapper: `plainToInstance(Dto, input, { excludeExtraneousValues: true })` — the one place the whitelist option lives, [ADR 0021](../docs/decisions/0021-response-dtos-serialization-boundary.md)), base DTO classes
-- `src/lib/http/` — `envelope.interceptor.ts` (wraps every controller return into `{ data, meta: {}, ok: true }`), `all-exceptions.filter.ts` (maps typed errors to the envelope with i18n `message` and the status-code map from api.md), `request-log.middleware.ts` (the `http`-level request line: method, path, status, duration, customerId, requestId — keys/payloads never logged), `http.module.ts` (global interceptor + filter + middleware)
-- `src/lib/guards/` — `auth.guard.ts` (Bearer token → SHA-256 hex → resolves the customer via an injected `CUSTOMER_RESOLVER` token), `customer-resolver.ts` (the abstract `CUSTOMER_RESOLVER` interface — **the seam: lib must not import from app**; plan 004's contracts module provides the implementation), `current-customer.decorator.ts`
-- `src/lib/utils/` — cursor encode/decode helpers (base64 of `createdAt,id` — used by plan 007)
-- `src/app/ops/` — `ops.module.ts`, `controllers/health.controller.ts` (`/healthz` liveness; `/readyz` runs a `SELECT 1` via PrismaService), `controllers/metrics.controller.ts` (prom-client registry at `/metrics`; counters/histograms registered: http requests by route template/status, transition counters, guard-rejection counters by code, sweep gauges — domain code increments them from plans 005/006), throttler module (global 300/min; named buckets `submit` 30/min, `capacityView` 120/min — plan 007 applies the named buckets). Feature-module layout per [ADR 0020](../docs/decisions/0020-file-and-folder-naming-conventions.md); `lib/` modules stay flat — they are single-purpose.
-- `src/app/app.module.ts` — **modify, do not rewrite** (plan 001 created it): wire PrismaModule, the global HttpModule (interceptor + filter + request-log middleware), the throttler, and the ops module.
-- `src/lib/**/**.spec.ts` — unit tests: envelope mapping (success, domain error, validation error), message-resolver en/fa fallback, guard with a mocked resolver, cursor round-trip, serialize helper (unexposed fields dropped, bigint → number, Date → RFC 3339)
+## Target layout — the pinned tree
 
-**Steps (phased):**
+```
+src/lib/
+├── modules/
+│   ├── prisma/       prisma.module.ts · prisma.service.ts
+│   ├── logger/       logger.module.ts · logger.service.ts
+│   ├── metrics/      metrics.module.ts · metrics.service.ts
+│   └── http/         http.module.ts — wires the interceptor, the three filters, the middleware
+├── guards/           auth.guard.ts — and inline: the CUSTOMER_RESOLVER token + CustomerResolver
+│                    interface (the seam by which plan 004's contracts module supplies the
+│                    lookup; lib may never import app)
+├── filters/          http.filter.ts · prisma.filter.ts · base.filter.ts
+├── interceptors/     envelope.interceptor.ts
+├── middlewares/      request-log.middleware.ts
+├── decorators/       raw-response.decorator.ts · current-customer.decorator.ts
+└── utils/            envelope.ts · error-codes.ts · app.exception.ts · serialize.ts ·
+                    request.types.ts · cursor.ts
 
-- **Phase 1 — prisma + logger + i18n:** files above; unit tests for the resolver and logger line shape (spy on the destination).
-- **Phase 2 — envelope + filter + request logging:** global interceptor/filter; the status-code map from api.md (`400/401/404/409/429/5xx` shapes); unit tests for each mapped error class.
-- **Phase 3 — guards + ops endpoints:** AuthGuard with the `CUSTOMER_RESOLVER` seam; health/metrics/throttling wired in `app.module.ts`; boot and curl the three ops endpoints.
+src/i18n/locales/en/error.json + src/i18n/locales/fa/error.json   # content, not lib code
+```
 
-**Acceptance criteria:**
-1. `pnpm test:unit` green (new lib suites).
-2. `pnpm dev` boots; `curl /healthz` → 200 envelope; `/readyz` → 200 against the compose postgres; `/metrics` exposes Prometheus text with the registered counters.
-3. A request without a Bearer token logs exactly one `http` line containing requestId; no token value appears in `logs/app-*.jsonl`.
-4. `pnpm lint` green — including boundaries (no lib→app import; the resolver seam is the only allowed abstraction).
+Complete file inventory (specs colocated): `modules/prisma/{module,service,service.spec}`, `modules/logger/{module,service,service.spec}`, `modules/metrics/{module,service,service.spec}`, `modules/http/http.module.ts`, `guards/auth.guard.{ts,spec.ts}`, `filters/{http,prisma,base}.filter.{ts,spec.ts}`, `interceptors/envelope.interceptor.{ts,spec.ts}`, `middlewares/request-log.middleware.{ts,spec.ts}`, `decorators/{raw-response,current-customer}.decorator.ts`, `utils/{envelope,error-codes,app.exception,serialize,request.types,cursor}.ts` (+ `serialize.spec.ts`, `cursor.spec.ts`), `src/i18n/locales/{en,fa}/error.json`, `src/app/ops/ops.module.ts`, `src/app/ops/controllers/ops.controller.{ts,spec.ts}`, `src/app/ops/guards/ops-throttler.guard.ts`, `src/app/app.module.ts` (modified).
 
-**Verification:** run the acceptance items in order; include the `/readyz` envelope and a sample log line in the completion report.
+**Deleted:** everything under `src/lib/i18n/`, the old `src/lib/http/` files, `src/lib/guards/{customer-resolver.ts, current-customer.decorator.ts}`, `src/app/ops/controllers/{health,metrics}.controller.ts(+spec)`, `src/app/ops/providers/ops-throttler.guard.ts`. The logger, metrics, prisma, interceptor, middleware, serialize, cursor, and envelope implementations are **moved, not rewritten** — keep them as they are.
+
+## The three filters
+
+All three share one shape: resolve the language from the request's `Accept-Language` (`fa-*` → `fa`, else `en`), translate the message with `I18nService.t('error.<CODE>', { lang })`, log one line (warn for 4xx; error with stack for 5xx — never headers, tokens, or bodies), respond with the error envelope. No shared abstraction between them beyond `lib/utils` — ~40 lines each.
+
+1. **`http.filter.ts` — `@Catch(AppException, HttpException)`**: an `AppException` maps to its own code/status/data/meta; any other `HttpException` maps through the status table from [api](../docs/design/api.md) (400 `INVALID_BODY`, 401 `UNAUTHORIZED`, 404 `NOT_FOUND`, 409 `TERMINAL_STATE_CONFLICT`, 429 `RATE_LIMITED`; unknown 4xx → `INVALID_BODY`).
+2. **`prisma.filter.ts` — `@Catch(PrismaClientKnownRequestError)`**: `P2002` on the `(customerId, idempotencyKey)` unique index → 409 `IDEMPOTENCY_CONFLICT`; every other Prisma error → 500 `INTERNAL_ERROR` with the generic message, details only in the log.
+3. **`base.filter.ts` — `@Catch()`**: everything else → 500 `INTERNAL_ERROR`, generic localized message, no exception text to the client, stack logged.
+
+Register all three via `APP_FILTER` in `http.module.ts`; prove with specs that each exception kind lands in the right filter (Nest picks the most specific `@Catch` — assert it, don't assume it).
+
+## i18n — the official package
+
+- Install `nestjs-i18n`; register `I18nModule.forRoot` in `app.module.ts` with `fallbackLanguage: 'en'`, the `Accept-Language` header resolver, and the loader pointed at `src/i18n/locales` — follow the package's current docs for the exact option names.
+- `error.json` per locale: **one key per code in `ERROR_CODES`** (21 keys, the full set), Persian translations carried over from the deleted catalogs.
+- Delete `src/lib/i18n/` entirely. No custom resolver, parser, or fallback code remains — the package owns all of it.
+
+## ops
+
+- **One controller:** `src/app/ops/controllers/ops.controller.ts` — `healthz`, `readyz` (`SELECT 1` round-trip; 503 envelope when the DB is down), and `metrics` (`@RawResponse()`, Prometheus content type). Delete the two old controllers and their spec; write one spec covering all three routes.
+- **The guard moves to `guards/`:** `src/app/ops/guards/ops-throttler.guard.ts` — guards are not providers. The throttler config (buckets, tracker, `skipUnlessDeclared`) stays in `ops.module.ts`.
+
+## Boundaries after the move
+
+The ESLint boundaries element for `lib` must still cover the new depth (`src/lib/modules/prisma/...` matches the `src/lib/(*)` pattern — verify, and widen the pattern if deeper paths escape it). Prove it: a scratch check that a `lib` file importing `@/app/...` fails lint (remove the scratch file afterwards).
+
+## Acceptance criteria
+
+1. `pnpm lint`, `pnpm typecheck`, `pnpm test:unit` green; coverage gate ≥ 90/90.
+2. **Structure gates:** `find src/lib -maxdepth 1 -type f` → empty; exactly the seven pinned folders; no `src/lib/i18n`; `lib/guards/` contains only `auth.guard.*`; `src/app/ops/guards/ops-throttler.guard.ts` exists; one ops controller; `src/i18n/locales/{en,fa}/error.json` exist with 21 keys each.
+3. **Behavior parity, live:** `/healthz` + `/readyz` envelopes with the DB up; `/readyz` → 503 error envelope with the DB stopped; `/metrics` raw Prometheus text; 404 with `Accept-Language: fa` → the Persian message; a Bearer-token request leaves **0** occurrences of the token in the logs; the `http` log line matches ADR-0016's shape.
+4. **Filter specs:** `AppException` → its own code; unknown `Error` → base filter, 500, generic message with **no exception text**; Prisma `P2002`(idempotency) → 409 `IDEMPOTENCY_CONFLICT`; other Prisma errors → 500.
+5. `pnpm build` then `node dist/main.js` boots and serves `/healthz`.
+
+**Verification:** run every criterion in order; attach command outputs, the structure-grep results, and the filter-spec output.

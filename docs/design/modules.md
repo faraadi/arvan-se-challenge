@@ -1,6 +1,6 @@
 # Module Boundaries
 
-The NestJS module map for the modular monolith. Boundaries mirror entity ownership ([entities](../domain/entities.md)); the database is authoritative; all data access — including the increment-then-verify reservations — runs inside the repository of the module that owns the table ([ADR 0014](../decisions/0014-orm-only-increment-then-verify.md)). One deployable whose seams are the documented module interfaces (see [scaling](scaling.md) — *upcoming: created from the pending deep-dive discussion* — for where they would split).
+The NestJS module map for the modular monolith. Boundaries mirror entity ownership ([entities](../domain/entities.md)); the database is authoritative; all data access — including the increment-then-verify reservations — runs inside the repository of the module that owns the table ([ADR 0014](../decisions/0014-orm-only-increment-then-verify.md)). One deployable whose seams are the documented module interfaces (see [scaling](scaling.md) for where they would split).
 
 ## Folder structure
 
@@ -22,12 +22,17 @@ src/
 │   ├── requests/
 │   └── expiry-worker/
 └── lib/                # shared library — app-agnostic, never imports from app/
-    ├── prisma/         #   PrismaClient, transaction helper
-    ├── logger/         #   structured logging setup
-    ├── dto/            #   base DTO classes and envelope definitions
-    ├── http/           #   envelope interceptor, exception filter, request logging
-    ├── guards/         #   auth guard, ownership guard, custom decorators
-    └── utils/
+    ├── modules/
+    │   ├── prisma/     #   PrismaClient
+    │   ├── logger/     #   rotating structured logs
+    │   ├── metrics/    #   Prometheus registry
+    │   └── http/       #   global wiring: interceptor, filters, middleware
+    ├── guards/         #   actual guards only (auth.guard.ts)
+    ├── filters/        #   http · prisma · base
+    ├── interceptors/   #   envelope
+    ├── middlewares/    #   request log
+    ├── decorators/     #   @RawResponse · @CurrentCustomer
+    └── utils/          #   envelope, error codes, app exception, serialize, cursor, request types
 ```
 
 The root bootstrap (`main.ts`, `AppModule`) wires `configs`, `lib`, and the feature modules. **App-level vs library-level:** everything in `app/` knows the domain and owns tables; everything in `lib/` is reusable with zero domain knowledge — a `lib` module importing from `app/` is a boundary bug. The envelope interceptor, exception filter, and request logging live in `lib/http`; the auth and ownership guards in `lib/guards`; envelope `message` strings come from `i18n` catalogs — **English and Persian**, selected by `Accept-Language` with English fallback — never hard-coded ([ADR 0015](../decisions/0015-api-contract-conventions.md)).
@@ -38,6 +43,7 @@ Every feature module follows the internal layout of [ADR 0020](../decisions/0020
 requests/
 ├── controllers/    requests.controller.ts   (reserved: requests.admin.controller.ts, requests.webhook.controller.ts)
 ├── providers/      requests.service.ts · requests-history.service.ts · requests.repository.ts
+├── guards/         requests-specific guards, when they exist
 ├── dto/            create-request.dto.ts · paginate-request.dto.ts
 └── types/          interfaces and types
 ```

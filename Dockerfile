@@ -40,6 +40,9 @@ COPY --from=prod-deps --chown=node:node /app/node_modules ./node_modules
 COPY --from=build --chown=node:node /app/node_modules/.prisma ./node_modules/.prisma
 COPY --from=build --chown=node:node /app/dist ./dist
 COPY --from=build --chown=node:node /app/package.json ./package.json
+# i18n catalogs live in src/i18n/locales and are loaded from process.cwd() at
+# runtime (plan 003 revision 2); the dist-only runtime must carry them too.
+COPY --from=build --chown=node:node /app/src/i18n/locales ./src/i18n/locales
 # The runtime user writes rotating logs under LOG_DIR (default: logs).
 RUN mkdir -p /app/logs && chown node:node /app/logs
 USER node

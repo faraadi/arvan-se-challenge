@@ -1,0 +1,23 @@
+{
+	"PRODUCT_INACTIVE": "The requested product is not currently active.",
+	"NOT_OFFERED_IN_REGION": "The requested product is not offered in this region.",
+	"CAPACITY_POOL_MISSING": "No capacity pool is configured for this resource in the region.",
+	"QUANTITY_NOT_MULTIPLE": "The requested quantity is not a multiple of the product increment.",
+	"EXCEEDS_MAX_PER_REQUEST": "The requested quantity exceeds the maximum allowed per request.",
+	"NO_QUOTA_ROW": "No quota is configured for this customer and product.",
+	"ACTIVE_REQUEST_CAP_REACHED": "The customer has reached the cap on active requests for this product.",
+	"QUOTA_CEILING_EXCEEDED": "The request exceeds the customer quota ceiling.",
+	"INSUFFICIENT_CAPACITY": "There is not enough capacity available for this request.",
+	"INVALID_BODY": "The request body is invalid.",
+	"UNKNOWN_PRODUCT": "The requested product does not exist.",
+	"UNKNOWN_REGION": "The requested region does not exist.",
+	"MISSING_IDEMPOTENCY_KEY": "The Idempotency-Key header is required.",
+	"QUANTITY_BELOW_MINIMUM": "The requested quantity is below the minimum allowed.",
+	"INVALID_QUERY": "The query parameters are invalid.",
+	"IDEMPOTENCY_CONFLICT": "The same idempotency key was reused with a different payload.",
+	"TERMINAL_STATE_CONFLICT": "The request is in a terminal state and cannot be changed.",
+	"NOT_FOUND": "The requested resource was not found.",
+	"UNAUTHORIZED": "The request is not authorized.",
+	"RATE_LIMITED": "Too many requests; please slow down and retry.",
+	"INTERNAL_ERROR": "An unexpected error occurred."
+}
