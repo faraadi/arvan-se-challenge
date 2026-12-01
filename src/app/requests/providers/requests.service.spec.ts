@@ -1,17 +1,19 @@
 import { Test } from '@nestjs/testing'
 import { Prisma } from '@prisma/client'
+import { ConfigService } from '@nestjs/config'
 import { describe, expect, it, vi } from 'vitest'
 
 import { AppException } from '@/lib/utils/app.exception'
-import { reservationsConfig } from '@/configs/reservations.config'
+import { TX_OPTIONS } from '@/app/requests/requests.constant'
 import { PrismaService } from '@/lib/modules/prisma/prisma.service'
 import { CapacityService } from '@/app/capacity/providers/capacity.service'
+import { RequestsService } from '@/app/requests/providers/requests.service'
 import { ContractsService } from '@/app/contracts/providers/contracts.service'
 import { RegionsService } from '@/app/catalog/regions/providers/regions.service'
 import { RequestsRepository } from '@/app/requests/providers/requests.repository'
 import { ProductsService } from '@/app/catalog/products/providers/products.service'
 import { OfferingsService } from '@/app/catalog/offerings/providers/offerings.service'
-import { RequestsService, TX_OPTIONS, effectiveTtlSeconds, isTransientError, payloadHash } from '@/app/requests/providers/requests.service'
+import { effectiveTtlSeconds, isTransientError, payloadHash } from '@/app/requests/utils/requests.utils'
 
 import type { Mock } from 'vitest'
 import type { ContractRow } from '@/app/contracts/types/contracts.types'
@@ -104,8 +106,6 @@ const TX = {} as Prisma.TransactionClient
 
 const RESERVATIONS = {
 	defaultTtlSeconds: 900,
-	sweepIntervalSeconds: 30,
-	sweepLeaseMs: 60_000,
 }
 
 const PRODUCT: ProductView = {
@@ -323,7 +323,18 @@ async function createService(): Promise<ServiceFixture> {
 			{ provide: OfferingsService, useValue: offerings },
 			{ provide: CapacityService, useValue: capacity },
 			{ provide: ContractsService, useValue: contracts },
-			{ provide: reservationsConfig.KEY, useValue: RESERVATIONS },
+			{
+				provide: ConfigService,
+				useValue: {
+					getOrThrow: (key: string) => {
+						if (key === 'reservations.defaultTtlSeconds') {
+							return RESERVATIONS.defaultTtlSeconds
+						}
+
+						throw new Error(`unexpected config key: ${key}`)
+					},
+				},
+			},
 		],
 	}).compile()
 

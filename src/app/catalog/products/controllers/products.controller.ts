@@ -12,14 +12,12 @@ import { withMeta } from '@/lib/utils/envelope'
 import { serialize } from '@/lib/utils/serialize'
 import { AuthGuard } from '@/lib/guards/auth.guard'
 import { AppException } from '@/lib/utils/app.exception'
+import { DEFAULT_LIMIT } from '@/app/catalog/products/products.constant'
 import { ProductsService } from '@/app/catalog/products/providers/products.service'
 import { ProductResponseDto } from '@/app/catalog/products/dto/product-response.dto'
 import { PaginateProductDto } from '@/app/catalog/products/dto/paginate-product.dto'
 
 import type { MetaResult } from '@/lib/utils/envelope'
-
-/** `limit` default and ceiling per docs/design/api.md — catalog offset mode. */
-const DEFAULT_LIMIT = 50
 
 @ApiTags('Products')
 @UseGuards(AuthGuard)
@@ -27,12 +25,7 @@ const DEFAULT_LIMIT = 50
 export class ProductsController {
 	constructor(private readonly products: ProductsService) {}
 
-	/**
-	 * `GET /v1/products?region={code}` — the region's catalog with sales policy
-	 * and per-unit bundle, offset-paginated. Thin by design (modules.md): the
-	 * guard establishes identity, the service owns region resolution and product
-	 * data, and this class owns only the query boundary and the wire shape.
-	 */
+	/** * `GET /v1/products?region={code}` — the region's catalog with sales policy */
 	@ApiOperation({
 		summary: 'List the product catalog of a region',
 		description:
@@ -158,9 +151,10 @@ export class ProductsController {
 		const limit = pagination.limit ?? DEFAULT_LIMIT
 		const offset = pagination.offset ?? 0
 
-		// The catalog is small in v1 and the service has no pagination support:
-		// the full region list is loaded and sliced in memory, and `total`
-		// reports the FULL list length, not the page size (docs/design/api.md).
+		/**
+		 * The catalog is small in v1 and the service has no pagination support:
+		 * reports the FULL list length, not the page size (docs/design/api.md).
+		 */
 		const products = await this.products.listProducts(region)
 		const total = products.length
 		const page = products.slice(offset, offset + limit)

@@ -10,19 +10,19 @@ import { serialize } from '@/lib/utils/serialize'
  */
 class SampleDto {
 	@Expose()
-	id!: string
+	id: string
 
 	@Expose()
 	@Transform(({ value }) => (value as Date | null | undefined)?.toISOString() ?? null)
-	createdAt!: string | null
+	createdAt: string | null
 
 	@Expose()
 	@Transform(({ value }) => (value as Date | null | undefined)?.toISOString() ?? null)
-	updatedAt!: string | null
+	updatedAt: string | null
 
 	@Expose()
 	@Transform(({ value }) => Number(value))
-	quantity!: number
+	quantity: number
 }
 
 describe('serialize', () => {

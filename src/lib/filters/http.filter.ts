@@ -8,7 +8,7 @@ import {
 
 import { errorEnvelope } from '@/lib/utils/envelope'
 import { AppException } from '@/lib/utils/app.exception'
-import { AppLogger } from '@/lib/modules/logger/logger.service'
+import { LoggerService } from '@/lib/modules/logger/logger.service'
 import { ERROR_CODES, type ErrorCode } from '@/lib/utils/error-codes'
 
 import type { Request, Response } from 'express'
@@ -22,16 +22,11 @@ const STATUS_TO_CODE: Record<number, ErrorCode> = {
 	429: ERROR_CODES.RATE_LIMITED,
 }
 
-/**
- * Handles `AppException` (own code/status/data/meta) and every other
- * `HttpException` via the status map: unknown 4xx → `INVALID_BODY`, 5xx →
- * `INTERNAL_ERROR` with the original status preserved. Logs one line (warn
- * 4xx, error with stack 5xx) — never headers, tokens, or bodies.
- */
+/** * Handles `AppException` (own code/status/data/meta) and every other */
 @Catch(AppException, HttpException)
 export class HttpFilter implements ExceptionFilter {
 	constructor(
-		private readonly logger: AppLogger,
+		private readonly logger: LoggerService,
 		private readonly i18n: I18nService,
 	) {}
 
@@ -66,10 +61,10 @@ export class HttpFilter implements ExceptionFilter {
 				metadata.stack = exception.stack
 			}
 
-			this.logger.error('HTTP request failed', 'HttpFilter', metadata)
+			this.logger.error('HTTP request failed', HttpFilter.name, metadata)
 		}
 		else {
-			this.logger.warn('HTTP request rejected', 'HttpFilter', metadata)
+			this.logger.warn('HTTP request rejected', HttpFilter.name, metadata)
 		}
 
 		response.status(status).json(errorEnvelope(

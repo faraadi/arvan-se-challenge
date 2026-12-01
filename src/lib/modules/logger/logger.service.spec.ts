@@ -2,9 +2,10 @@ import { Writable } from 'node:stream'
 
 import { Test } from '@nestjs/testing'
 import { describe, expect, it } from 'vitest'
+import { ConfigModule, ConfigService } from '@nestjs/config'
 
-import { AppLogger } from '@/lib/modules/logger/logger.service'
 import { LoggerModule } from '@/lib/modules/logger/logger.module'
+import { LoggerService } from '@/lib/modules/logger/logger.service'
 
 interface Line {
 	context?: string
@@ -31,9 +32,10 @@ function createMemoryDestination(): { chunks: string[], stream: Writable } {
 	return { chunks, stream }
 }
 
-function createLogger(): { chunks: string[], logger: AppLogger } {
+function createLogger(): { chunks: string[], logger: LoggerService } {
 	const { chunks, stream } = createMemoryDestination()
-	const logger = new AppLogger({
+	// eslint-disable-next-line no-restricted-syntax -- unit fixture: a real LoggerService over a memory stream; no DI graph involved
+	const logger = new LoggerService({
 		level: 'info',
 		dir: 'logs',
 		retentionDays: 14,
@@ -43,7 +45,7 @@ function createLogger(): { chunks: string[], logger: AppLogger } {
 	return { chunks, logger }
 }
 
-describe('AppLogger', () => {
+describe('LoggerService', () => {
 	it('emits one http line with the pinned shape', () => {
 		const { chunks, logger } = createLogger()
 
@@ -144,12 +146,27 @@ describe('AppLogger', () => {
 })
 
 describe('LoggerModule', () => {
-	it('provides AppLogger', async () => {
+	it('provides LoggerService', async () => {
 		const moduleRef = await Test.createTestingModule({
-			imports: [LoggerModule],
-		}).compile()
+			imports: [ConfigModule.forRoot({ isGlobal: true }), LoggerModule],
+		})
+			.overrideProvider(ConfigService)
+			.useValue({
+				get: (key: string) => ({
+					'logging.dir': 'logs',
+					'logging.retentionDays': 1,
+				})[key],
+				getOrThrow: (key: string) => {
+					if (key === 'logging.level') {
+						return 'silent'
+					}
 
-		expect(moduleRef.get(AppLogger)).toBeInstanceOf(AppLogger)
+					throw new Error(`unexpected config key: ${key}`)
+				},
+			})
+			.compile()
+
+		expect(moduleRef.get(LoggerService)).toBeInstanceOf(LoggerService)
 		await moduleRef.close()
 	})
 })

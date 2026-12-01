@@ -5,11 +5,7 @@ export interface ContractUsage {
 	qty: bigint
 }
 
-/**
- * The contract knobs and maintained usage counters, as read back after an
- * increment. Returned to the submit orchestrator under the row lock so it can
- * evaluate gate 4 (`maxPerCustomer`) without reading the quotas table itself.
- */
+/** * The contract knobs and maintained usage counters, as read back after an */
 export interface ContractRow {
 	ceiling: bigint
 	maxPerCustomer: number | null

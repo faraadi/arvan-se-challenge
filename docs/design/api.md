@@ -1,6 +1,6 @@
 # API Contracts
 
-REST over HTTP, JSON, **versioned under `/v1/`** — every endpoint path carries the version prefix; breaking changes require a new prefix. Integration is inbound-only ([ADR 0004](../decisions/0004-inbound-only-integration.md)) — external systems poll this contract. OpenAPI is generated with `@nestjs/swagger` and served at `/docs`; this document pins the semantics, the generated spec pins the wire names. All contract conventions are recorded in [ADR 0015](../decisions/0015-api-contract-conventions.md). Follows the [lifecycle](../domain/lifecycle.md), [allocation algorithm](allocation-algorithm.md), and [database schema](database-schema.md).
+REST over HTTP, JSON, **versioned under `/v1/`** — every endpoint path carries the version prefix; breaking changes require a new prefix. Integration is inbound-only ([ADR 0004](../decisions/0004-inbound-only-integration.md)) — external systems poll this contract. OpenAPI is generated with `@nestjs/swagger` — the raw document at `/docs-json`, the UI served by the Scalar API reference at `/docs` (caveat: Scalar's page loads its assets from `cdn.jsdelivr.net`, so the UI renders with internet access; the raw spec is offline-safe); this document pins the semantics, the generated spec pins the wire names. All contract conventions are recorded in [ADR 0015](../decisions/0015-api-contract-conventions.md). Follows the [lifecycle](../domain/lifecycle.md), [allocation algorithm](allocation-algorithm.md), and [database schema](database-schema.md).
 
 ## Identity (stand-in)
 

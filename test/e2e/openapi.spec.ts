@@ -2,7 +2,7 @@ import request from 'supertest'
 import { plainToInstance } from 'class-transformer'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
-import { configureSwagger } from '@/main'
+import { configureOpenApi } from '@/main'
 import errorCatalog from '@/i18n/locales/en/error.json'
 import { RequestResponseDto } from '@/app/requests/dto/request-response.dto'
 import { CapacityResponseDto } from '@/app/capacity/dto/capacity-response.dto'
@@ -268,7 +268,7 @@ function assertErrorExamples(operation: JsonRecord, key: string): void {
  * Phase 3 of plan 007: the OpenAPI document is the wire-name contract
  * (docs/design/api.md, ADR 0015). Boots the real app through the e2e support
  * (importing `main.ts` is safe — the `require.main` guard keeps the module
- * side-effect free), renders the document through `configureSwagger`, and
+ * side-effect free), renders the document through `configureOpenApi`, and
  * asserts the annotation discipline: the exact endpoint table, tags, docs,
  * response-DTO `$ref`s, envelope examples against the DTO whitelists, the
  * exact en catalog messages, and no ops probes in the document.
@@ -281,7 +281,7 @@ describe('Phase 3 — the OpenAPI document', () => {
 	beforeAll(async () => {
 		await ensureDatabase()
 		e2e = await createApp()
-		configureSwagger(e2e.app)
+		configureOpenApi(e2e.app)
 		server = e2e.app.getHttpServer() as unknown as Server
 
 		const response = await request(server).get('/docs-json').expect(200)
@@ -292,10 +292,10 @@ describe('Phase 3 — the OpenAPI document', () => {
 		await e2e.close()
 	})
 
-	it('serves the swagger UI at /docs and the raw document at /docs-json', async () => {
+	it('serves the Scalar UI at /docs and the raw document at /docs-json', async () => {
 		const html = await request(server).get('/docs').expect(200)
 
-		expect(html.text, 'the UI must be the swagger/openapi viewer').toMatch(/swagger-ui/i)
+		expect(html.text, 'the UI must be the Scalar API reference').toMatch(/@scalar\/api-reference/i)
 
 		const json = await request(server).get('/docs-json').expect(200)
 

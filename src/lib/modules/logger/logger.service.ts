@@ -3,7 +3,8 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 
 import pino from 'pino'
 
-import type { DestinationStream, Logger as PinoLogger } from 'pino'
+import type { Logger as PinoLogger } from 'pino'
+import type { LoggerServiceOptions } from '@/lib/modules/logger/types/logger.types'
 
 /**
  * Per-process store holding the current request id. The `mixin` below reads it
@@ -11,31 +12,23 @@ import type { DestinationStream, Logger as PinoLogger } from 'pino'
  */
 const requestIdStore = new AsyncLocalStorage<string>()
 
-export interface AppLoggerOptions {
-	level: string
-	dir: string
-	retentionDays: number
-	destination?: DestinationStream
-}
-
 const HTTP_LEVEL_VALUE = 35
 
 const TEST_ENV = process.env.VITEST === 'true'
 	|| process.env.NODE_ENV === 'test'
 
 /**
- * Structured JSON logger built on pino. The line shape is pinned by
- * docs/design/observability.md and ADR 0016: `requestId?`, `timestamp` (ISO),
- * `level` (string label), `context`, `message`, `metadata`.
+ * * Structured JSON logger built on pino. The line shape is pinned by
+ * * docs/design/observability.md and ADR 0016: `requestId?`, `timestamp` (ISO),
  */
-export class AppLogger {
+export class LoggerService {
 	private readonly logger: PinoLogger<'http'>
 
-	constructor(options: AppLoggerOptions) {
+	constructor(options: LoggerServiceOptions) {
 		this.logger = this.build(options)
 	}
 
-	private build(options: AppLoggerOptions): PinoLogger<'http'> {
+	private build(options: LoggerServiceOptions): PinoLogger<'http'> {
 		const common: pino.LoggerOptions<'http'> = {
 			level: options.level,
 			customLevels: { http: HTTP_LEVEL_VALUE },
@@ -65,11 +58,7 @@ export class AppLogger {
 			pino.transport({
 				target: 'pino-roll',
 				options: {
-					// pino-roll 4 derives the file extension from the name via
-					// `sanitizeFile(file)`; a bare `app-logs` (no dot) falls back
-					// to `.log`, ignoring a separate `extension` option. Put the
-					// suffix in the name so the acceptance glob `logs/app-*.jsonl`
-					// matches — do not switch back to `app-logs` + `extension`.
+					/** pino-roll 4 derives the file extension from the name via */
 					file: join(options.dir, 'app-logs.jsonl'),
 					frequency: 'daily',
 					dateFormat: 'yyyy-MM-dd',

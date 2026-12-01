@@ -1,20 +1,9 @@
 import { Injectable } from '@nestjs/common'
 import { Counter, Gauge, Histogram, Registry, collectDefaultMetrics } from 'prom-client'
 
-export interface HttpRequestObservation {
-	method: string
-	route: string
-	status: string | number
-	durationSeconds: number
-}
+import type { HttpRequestObservation, SweepCycleResult } from '@/lib/modules/metrics/types/metrics.types'
 
-export type SweepCycleResult = 'run' | 'skipped'
-
-/**
- * Per-instance Prometheus registry. Metric names are the contract that plans
- * 005/006 (domain counters) and the ops endpoints will increment/read, so keep
- * them stable. Labels are bounded (route template, never raw ids).
- */
+/** * Per-instance Prometheus registry. Metric names are the contract that plans */
 @Injectable()
 export class MetricsService {
 	private readonly registry = new Registry()

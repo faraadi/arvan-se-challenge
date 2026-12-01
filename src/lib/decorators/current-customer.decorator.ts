@@ -2,14 +2,10 @@ import { createParamDecorator, type ExecutionContext } from '@nestjs/common'
 
 import { AppException } from '@/lib/utils/app.exception'
 
-import type { CustomerIdentity } from '@/lib/guards/auth.guard'
 import type { AuthenticatedRequest } from '@/types/request.types'
+import type { CustomerIdentity } from '@/lib/guards/types/auth.types'
 
-/**
- * Parameter decorator resolving the authenticated customer attached by
- * `AuthGuard`. Throws `UNAUTHORIZED` when the request is not authenticated
- * (for example, on a route that was accidentally left without the guard).
- */
+/** * Parameter decorator resolving the authenticated customer attached by */
 export const CurrentCustomer = createParamDecorator(
 	(_data: unknown, context: ExecutionContext): CustomerIdentity => {
 		const request = context.switchToHttp().getRequest<AuthenticatedRequest>()

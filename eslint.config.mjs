@@ -146,6 +146,74 @@ export default tseslint.config([
 			],
 		},
 	},
+	// AGENTS.md §8: config access is per-key through the injected ConfigService;
+	// logging goes through the injected LoggerService. One block owns the import
+	// restrictions — a later block with the same rule key would replace them.
+	{
+		name: 'configs-via-config-service-and-logger',
+		files: ['src/**'],
+		ignores: ['src/configs/**', 'src/app/app.module.ts'],
+		rules: {
+			'no-restricted-imports': [
+				'error',
+				{
+					patterns: [
+						{
+							group: ['@/configs', '@/configs/*', '@/configs/**'],
+							message: 'Read configuration per key through the injected ConfigService — `get/getOrThrow<T>(\'scope.key\')`. Only app.module.ts may import @/configs (AGENTS.md §8).',
+						},
+					],
+					paths: [
+						{
+							name: '@nestjs/common',
+							importNames: ['Logger'],
+							message: 'Use the injected LoggerService (src/lib/modules/logger).',
+						},
+					],
+				},
+			],
+		},
+	},
+	// AGENTS.md §8: no `!` definite-assignment property assertions. Spec files
+	// are excluded so this block does not clobber the spec block's
+	// `no-restricted-syntax` (flat config: last block with a rule key wins).
+	{
+		name: 'no-definite-assignment',
+		files: ['src/**'],
+		ignores: ['**/*.spec.ts'],
+		rules: {
+			'no-restricted-syntax': [
+				'error',
+				{
+					selector: 'PropertyDefinition[definite=true]',
+					message: 'No `!` definite-assignment assertions (AGENTS.md §8) — declare the property properly and assign it.',
+				},
+			],
+		},
+	},
+	// AGENTS.md §8: constants live in `*.constant.ts`, helpers are private
+	// methods or `utils/`. This block also re-declares the definite-assignment
+	// selector — behavior files match both blocks, and the last rule key wins,
+	// so losing either selector would silently un-ban it.
+	{
+		name: 'no-module-level-exports-in-behavior-files',
+		files: ['src/**/*.{service,controller,repository}.ts'],
+		rules: {
+			'no-restricted-syntax': [
+				'error',
+				{
+					selector: 'PropertyDefinition[definite=true]',
+					message: 'No `!` definite-assignment assertions (AGENTS.md §8) — declare the property properly and assign it.',
+				},
+				{
+					// Anything exported except the class itself: exported
+					// consts/functions (or re-exports) are organization bugs.
+					selector: 'ExportNamedDeclaration:not(:has(ClassDeclaration))',
+					message: 'Behavior files export only their class — constants belong in the module\'s `*.constant.ts`, helpers in `utils/` (AGENTS.md §8).',
+				},
+			],
+		},
+	},
 	{
 		name: 'lib-must-not-import-app',
 		files: ['src/lib/**/*.ts'],

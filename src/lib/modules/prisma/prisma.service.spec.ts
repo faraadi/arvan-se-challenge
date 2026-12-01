@@ -1,12 +1,18 @@
 import { Test } from '@nestjs/testing'
 import { describe, expect, it, vi } from 'vitest'
+import { ConfigModule, ConfigService } from '@nestjs/config'
 
+import { LoggerModule } from '@/lib/modules/logger/logger.module'
 import { PrismaModule } from '@/lib/modules/prisma/prisma.module'
+import { LoggerService } from '@/lib/modules/logger/logger.service'
 import { PrismaService } from '@/lib/modules/prisma/prisma.service'
 
 async function createService(): Promise<PrismaService> {
 	const moduleRef = await Test.createTestingModule({
-		providers: [PrismaService],
+		providers: [
+			PrismaService,
+			{ provide: LoggerService, useValue: { error: vi.fn(), info: vi.fn(), log: vi.fn() } },
+		],
 	}).compile()
 
 	return moduleRef.get(PrismaService)
@@ -47,8 +53,23 @@ describe('PrismaService', () => {
 describe('PrismaModule', () => {
 	it('provides PrismaService', async () => {
 		const moduleRef = await Test.createTestingModule({
-			imports: [PrismaModule],
-		}).compile()
+			imports: [ConfigModule.forRoot({ isGlobal: true }), PrismaModule, LoggerModule],
+		})
+			.overrideProvider(ConfigService)
+			.useValue({
+				get: (key: string) => ({
+					'logging.dir': 'logs',
+					'logging.retentionDays': 1,
+				})[key],
+				getOrThrow: (key: string) => {
+					if (key === 'logging.level') {
+						return 'silent'
+					}
+
+					throw new Error(`unexpected config key: ${key}`)
+				},
+			})
+			.compile()
 
 		// Note: `instanceof PrismaService` is unreliable here — Prisma's client
 		// constructor rewires its prototype — so assert on the class name.

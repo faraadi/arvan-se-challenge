@@ -8,9 +8,8 @@ import { RequestsRepository } from '@/app/requests/providers/requests.repository
 import { RequestsController } from '@/app/requests/controllers/requests.controller'
 
 /**
- * The Request aggregate: submit, the lifecycle transitions, and the event
- * log. Other modules consume only `RequestsService`; the HTTP surface is the
- * controller's boundary concern (ADR 0021) and stays inside this module.
+ * * The Request aggregate: submit, the lifecycle transitions, and the event
+ * * controller's boundary concern (ADR 0021) and stays inside this module.
  */
 @Module({
 	imports: [CatalogModule, CapacityModule, ContractsModule],

@@ -9,7 +9,7 @@ import { AcceptLanguageResolver, I18nJsonLoader, I18nModule } from 'nestjs-i18n'
 import en from '@/i18n/locales/en/error.json'
 import fa from '@/i18n/locales/fa/error.json'
 import { BaseFilter } from '@/lib/filters/base.filter'
-import { AppLogger } from '@/lib/modules/logger/logger.service'
+import { LoggerService } from '@/lib/modules/logger/logger.service'
 
 import type { I18nOptions } from 'nestjs-i18n'
 
@@ -43,7 +43,8 @@ function createMemoryDestination(): { chunks: string[], stream: Writable } {
 
 async function createFilter(): Promise<{ filter: BaseFilter, chunks: string[] }> {
 	const { chunks, stream } = createMemoryDestination()
-	const logger = new AppLogger({
+	// eslint-disable-next-line no-restricted-syntax -- unit fixture: a real LoggerService over a memory stream; no DI graph involved
+	const logger = new LoggerService({
 		level: 'info',
 		dir: 'logs',
 		retentionDays: 14,
@@ -52,7 +53,7 @@ async function createFilter(): Promise<{ filter: BaseFilter, chunks: string[] }>
 
 	const moduleRef = await Test.createTestingModule({
 		imports: [I18nModule.forRoot(i18nOptions())],
-		providers: [{ provide: AppLogger, useValue: logger }, BaseFilter],
+		providers: [{ provide: LoggerService, useValue: logger }, BaseFilter],
 	}).compile()
 
 	return { filter: moduleRef.get(BaseFilter), chunks }

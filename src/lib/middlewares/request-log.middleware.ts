@@ -2,23 +2,17 @@ import { randomUUID } from 'node:crypto'
 
 import { Injectable, type NestMiddleware } from '@nestjs/common'
 
-import { AppLogger } from '@/lib/modules/logger/logger.service'
+import { LoggerService } from '@/lib/modules/logger/logger.service'
 import { MetricsService } from '@/lib/modules/metrics/metrics.service'
 
 import type { NextFunction, Response } from 'express'
 import type { AuthenticatedRequest } from '@/types/request.types'
 
-/**
- * Emits one `http` log line per completed request (method, path, status,
- * duration, customerId, requestId) and records the Prometheus HTTP histogram.
- * Never logs headers, tokens, or bodies. `X-Request-Id` is honored and echoed;
- * otherwise a fresh id is generated and flows through the request via
- * `AppLogger.withRequestId`.
- */
+/** * Emits one `http` log line per completed request (method, path, status, */
 @Injectable()
 export class RequestLogMiddleware implements NestMiddleware {
 	constructor(
-		private readonly logger: AppLogger,
+		private readonly logger: LoggerService,
 		private readonly metrics: MetricsService,
 	) {}
 
@@ -32,7 +26,7 @@ export class RequestLogMiddleware implements NestMiddleware {
 		response.once('finish', () => {
 			const durationMs = Number(process.hrtime.bigint() - startedAt) / 1e6
 
-			this.logger.http('HTTP request completed', 'RequestLogMiddleware', {
+			this.logger.http('HTTP request completed', RequestLogMiddleware.name, {
 				method: request.method,
 				path: this.pathWithoutQuery(request),
 				status: response.statusCode,

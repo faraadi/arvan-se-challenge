@@ -4,9 +4,9 @@ import { describe, expect, it, vi } from 'vitest'
 import { serialize } from '@/lib/utils/serialize'
 import { AppException } from '@/lib/utils/app.exception'
 import { CUSTOMER_RESOLVER } from '@/lib/guards/auth.guard'
-import { throttlingConfig } from '@/configs/throttling.config'
 import { MetricsService } from '@/lib/modules/metrics/metrics.service'
 import { CapacityService } from '@/app/capacity/providers/capacity.service'
+import { THROTTLE_BUCKET } from '@/app/ops/decorators/throttle-bucket.decorator'
 import { CapacityController } from '@/app/capacity/controllers/capacity.controller'
 import {
 	CapacityProductResponseDto,
@@ -25,7 +25,6 @@ interface CapacityServiceMock {
 }
 
 /** Same key the ops module's `skipUnlessDeclared` reads — contract by metadata. */
-const THROTTLER_LIMIT = 'THROTTLER:LIMIT'
 
 const RESOURCE: CapacityResourceView = {
 	resourceId: 'resource-cpu',
@@ -133,15 +132,9 @@ describe('CapacityController', () => {
 		})
 	})
 
-	it('declares the capacityView throttler bucket from the shared config', () => {
-		// The decorator evaluates `throttlingConfig()` at import — the limit
-		// must come from the config, never hardcoded, or `skipUnlessDeclared`
-		// in the ops module would gate the route on a different number.
-		const limit: unknown = Reflect.getMetadata(
-			`${THROTTLER_LIMIT}capacityView`,
-			CapacityController,
-		)
-
-		expect(limit).toBe(throttlingConfig().capacityViewPerMin)
+	it('declares the capacityView throttler bucket', () => {
+		// Marker only: the limit lives in the throttler module's
+		// ConfigService-driven options.
+		expect(Reflect.getMetadata(THROTTLE_BUCKET, CapacityController)).toBe('capacityView')
 	})
 })

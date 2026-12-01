@@ -1,4 +1,3 @@
-import { Throttle } from '@nestjs/throttler'
 import { RequestStatus } from '@prisma/client'
 import {
 	Body,
@@ -33,99 +32,38 @@ import { serialize } from '@/lib/utils/serialize'
 import { decodeCursor } from '@/lib/utils/cursor'
 import { AuthGuard } from '@/lib/guards/auth.guard'
 import { AppException } from '@/lib/utils/app.exception'
-import { throttlingConfig } from '@/configs/throttling.config'
 import { CreateRequestDto } from '@/app/requests/dto/create-request.dto'
 import { RequestsService } from '@/app/requests/providers/requests.service'
 import { PaginateRequestDto } from '@/app/requests/dto/paginate-request.dto'
 import { RequestResponseDto } from '@/app/requests/dto/request-response.dto'
 import { CurrentCustomer } from '@/lib/decorators/current-customer.decorator'
+import { ThrottleBucket } from '@/app/ops/decorators/throttle-bucket.decorator'
 import { RequestEventResponseDto } from '@/app/requests/dto/request-event-response.dto'
+import {
+	AUTH_HEADER,
+	CANCELLED_EXAMPLE,
+	CONFIRMED_EXAMPLE,
+	DEFAULT_LIMIT,
+	NEXT_CURSOR_EXAMPLE,
+	REJECTED_EXAMPLE,
+	RESERVED_EXAMPLE,
+} from '@/app/requests/requests.constant'
 
 import type { Response } from 'express'
 import type { MetaResult } from '@/lib/utils/envelope'
-import type { CustomerIdentity } from '@/lib/guards/auth.guard'
+import type { CustomerIdentity } from '@/lib/guards/types/auth.types'
 import type { RequestFilters, RequestListPagination } from '@/app/requests/types/requests.types'
 
-/** `limit` default and ceiling per docs/design/api.md — shared by both modes. */
-const DEFAULT_LIMIT = 50
-
 /**
- * Realistic example rows for the OpenAPI annotations, in the seeded shapes:
- * a Reserved `vm-s` order in Tehran (quantity 2, TTL default 900 s) and a
- * persisted `NO_QUOTA_ROW` rejection. The confirmed/cancelled variants are
- * the same row at its post-transition status.
- */
-const RESERVED_EXAMPLE = {
-	id: '7c9e6679-7425-40de-944b-e07fc1f90ae7',
-	status: 'RESERVED',
-	productSku: 'vm-s',
-	regionCode: 'tehran',
-	quantity: 2,
-	expiry: '2026-12-01T09:45:00.000Z',
-	reasonCode: null,
-	createdAt: '2026-12-01T09:30:00.000Z',
-	updatedAt: '2026-12-01T09:30:00.000Z',
-}
-
-const REJECTED_EXAMPLE = {
-	id: '1d2e3f4a-5b6c-4d7e-8f9a-0b1c2d3e4f5a',
-	status: 'REJECTED',
-	productSku: 'vm-m',
-	regionCode: 'tehran',
-	quantity: 1,
-	expiry: null,
-	reasonCode: 'NO_QUOTA_ROW',
-	createdAt: '2026-12-01T09:31:00.000Z',
-	updatedAt: '2026-12-01T09:31:00.000Z',
-}
-
-const CONFIRMED_EXAMPLE = {
-	...RESERVED_EXAMPLE,
-	status: 'CONFIRMED',
-	expiry: null,
-	updatedAt: '2026-12-01T09:40:00.000Z',
-}
-
-const CANCELLED_EXAMPLE = {
-	...RESERVED_EXAMPLE,
-	status: 'CANCELLED',
-	expiry: null,
-	updatedAt: '2026-12-01T09:38:00.000Z',
-}
-
-/** Cursor-mode page anchor for a page ending at the rejected example row. */
-const NEXT_CURSOR_EXAMPLE
-	= 'MjAyNi0xMi0wMVQwOTozMTowMC4wMDBaLDFkMmUzZjRhLTViNmMtNGQ3ZS04ZjlhLTBiMWMyZDNlNGY1YQ'
-
-/**
- * The boundary code set distinguishes a below-minimum quantity from every
- * other body violation (docs/design/api.md). Structural rules are enforced
- * by the global `EnvelopeValidationPipe` (body → `INVALID_BODY`, query →
- * `INVALID_QUERY`); the value rules below own the dedicated codes.
- */
-
-/** Tags are set per method: the events timeline gets its own group. */
-const AUTH_HEADER = {
-	name: 'Authorization',
-	required: true,
-	description:
-		'Stand-in identity: `Bearer <api-key>` — production identity must come '
-		+ 'from a trusted authentication context.',
-} as const
-
-/**
- * `POST /v1/requests` and the request lifecycle (docs/design/api.md). Thin by
- * design (modules.md): the guard establishes identity, the service owns the
- * six gates, the transitions, and lazy expiry; this class owns the boundary —
- * headers, body/query validation, the dual pagination mode, and the wire
- * shape. Foreign or unknown ids surface as `404 NOT_FOUND` from the service,
- * never a 403 (ADR 0015).
+ * * `POST /v1/requests` and the request lifecycle (docs/design/api.md). Thin by
+ * * never a 403 (ADR 0015).
  */
 @UseGuards(AuthGuard)
 @Controller('requests')
 export class RequestsController {
 	constructor(private readonly requests: RequestsService) {}
 
+	@ApiTags('Requests')
 	@ApiOperation({
 		summary: 'Submit a capacity request',
 		description:
@@ -151,9 +89,7 @@ export class RequestsController {
 			'Opaque replay key. Keys are retained indefinitely, so a replay works '
 			+ 'at any time.',
 	}])
-	// Declared as an explicit schema (no swagger CLI plugin is configured, so
-	// `type: CreateRequestDto` would render an empty body schema): the fields,
-	// requiredness, and value rules mirror the DTO + controller exactly.
+	/** Declared as an explicit schema (no swagger CLI plugin is configured, so */
 	@ApiBody({
 		description:
 			'The capacity request. `reservationTtlSeconds` may only shorten the '
@@ -293,15 +229,7 @@ export class RequestsController {
 		},
 	})
 	@Post()
-	// Declares the `submit` bucket so `skipUnlessDeclared('submit')` (ops
-	// module) applies the submit limit to the POSTs of this controller only —
-	// its reads stay on the global bucket. `throttlingConfig()` reads
-	// `process.env` directly — the same source the ConfigService load factory
-	// uses — and is called at decoration time because decorators evaluate at
-	// import, before any ConfigService exists.
-	@Throttle({
-		submit: { limit: throttlingConfig().submitPerMin, ttl: 60_000 },
-	})
+	@ThrottleBucket('submit')
 	async submit(
 		@CurrentCustomer() customer: CustomerIdentity,
 		@Headers('Idempotency-Key') idempotencyKey: string | undefined,
@@ -312,9 +240,7 @@ export class RequestsController {
 			throw new AppException('MISSING_IDEMPOTENCY_KEY')
 		}
 
-		// Positivity is a value rule, not a format rule: a `quantity` below 1
-		// maps to the dedicated boundary code; a TTL below 1 is not a valid
-		// override (no dedicated code exists for it) and stays `INVALID_BODY`.
+		/** Positivity is a value rule, not a format rule: a `quantity` below 1 */
 		if (body.quantity < 1) {
 			throw new AppException('QUANTITY_BELOW_MINIMUM')
 		}
@@ -331,10 +257,7 @@ export class RequestsController {
 			idempotencyKey,
 		})
 
-		// First creation → 201 (Reserved and Rejected are both persisted
-		// outcomes); a same-key replay → 200 with the original request. The
-		// passthrough response keeps the global envelope interceptor wrapping
-		// the serialized body.
+		/** First creation → 201 (Reserved and Rejected are both persisted */
 		response.status(result.replayed ? 200 : 201)
 
 		return serialize(RequestResponseDto, result.request)
@@ -450,10 +373,10 @@ export class RequestsController {
 		@CurrentCustomer() customer: CustomerIdentity,
 		@Query() query: PaginateRequestDto,
 	): Promise<MetaResult<RequestResponseDto[]>> {
-		// Mode selection is controller code, not pipe logic, so the pinned rule
-		// is deterministic: cursor mode for pollers when `cursor` or `since` is
-		// present, offset mode for panels — presenting both is a 400
-		// (docs/design/api.md).
+		/**
+		 * Mode selection is controller code, not pipe logic, so the pinned rule
+		 * (docs/design/api.md).
+		 */
 		const cursorMode = query.cursor !== undefined || query.since !== undefined
 
 		if (cursorMode && query.offset !== undefined) {
@@ -480,9 +403,7 @@ export class RequestsController {
 		const result = await this.requests.list(customer.id, filters, pagination)
 		const page = result.page
 
-		// The service echoes the requested mode; the meta keys are pinned per
-		// mode — cursor mode exactly `{ nextCursor, hasMore }`, offset mode
-		// exactly `{ limit, offset, total }`.
+		/** The service echoes the requested mode; the meta keys are pinned per */
 		const meta = page.mode === 'cursor'
 			? { nextCursor: page.nextCursor, hasMore: page.hasMore }
 			: { limit: page.limit, offset: page.offset, total: page.total }
@@ -550,9 +471,7 @@ export class RequestsController {
 	@Get(':id')
 	async get(
 		@CurrentCustomer() customer: CustomerIdentity,
-		// The id is opaque (a uuid string in the schema, never validated for
-		// format): unknown and foreign ids are indistinguishable 404s from the
-		// service, and lazy expiry runs there before the read.
+		/** The id is opaque (a uuid string in the schema, never validated for */
 		@Param('id') id: string,
 	): Promise<RequestResponseDto> {
 		return serialize(RequestResponseDto, await this.requests.get(customer.id, id))
@@ -704,16 +623,12 @@ export class RequestsController {
 			},
 		},
 	})
-	// Same `submit` bucket declaration as the POST above — the ops gate reads
-	// this metadata. Successful actions are 200, never the POST-default 201
-	// (docs/design/api.md status map — 201 is for first creation only).
-	// Terminal conflicts stay service-thrown and reach the global filter
-	// untouched: `409 TERMINAL_STATE_CONFLICT` with the current status in
-	// `data`.
+	/**
+	 * Same `submit` bucket as the POST above. Successful actions are 200,
+	 * never the POST-default 201 (docs/design/api.md status map — 201 is for
+	 */
 	@HttpCode(200)
-	@Throttle({
-		submit: { limit: throttlingConfig().submitPerMin, ttl: 60_000 },
-	})
+	@ThrottleBucket('submit')
 	@Post(':id/confirm')
 	async confirm(
 		@CurrentCustomer() customer: CustomerIdentity,
@@ -783,9 +698,7 @@ export class RequestsController {
 		},
 	})
 	@HttpCode(200)
-	@Throttle({
-		submit: { limit: throttlingConfig().submitPerMin, ttl: 60_000 },
-	})
+	@ThrottleBucket('submit')
 	@Post(':id/cancel')
 	async cancel(
 		@CurrentCustomer() customer: CustomerIdentity,

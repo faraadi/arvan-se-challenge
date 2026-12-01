@@ -1,9 +1,9 @@
-import { createHash, randomInt, timingSafeEqual } from 'node:crypto'
+import { timingSafeEqual } from 'node:crypto'
 
+import { ConfigService } from '@nestjs/config'
 import { Inject, Injectable } from '@nestjs/common'
 
 import { AppException } from '@/lib/utils/app.exception'
-import { reservationsConfig } from '@/configs/reservations.config'
 import { PrismaService } from '@/lib/modules/prisma/prisma.service'
 import { CapacityService } from '@/app/capacity/providers/capacity.service'
 import { ContractsService } from '@/app/contracts/providers/contracts.service'
@@ -11,14 +11,16 @@ import { RegionsService } from '@/app/catalog/regions/providers/regions.service'
 import { RequestsRepository } from '@/app/requests/providers/requests.repository'
 import { ProductsService } from '@/app/catalog/products/providers/products.service'
 import { OfferingsService } from '@/app/catalog/offerings/providers/offerings.service'
+import { CAPACITY_CONSTRAINT_PATTERN, IDEMPOTENCY_KEY_FIELDS, REJECTION_CODES, TX_OPTIONS, UNIQUE_VIOLATION_CODE } from '@/app/requests/requests.constant'
+import { effectiveTtlSeconds, isConstraintViolation, isTransientError, messageOf, payloadHash, stringField, withRetry } from '@/app/requests/utils/requests.utils'
 
 import type { ErrorCode } from '@/lib/utils/error-codes'
 import type { Prisma, RequestStatus } from '@prisma/client'
-import type { ReservationsConfig } from '@/configs/reservations.config'
 import type { RegionView } from '@/app/catalog/regions/types/region.types'
 import type { ProductView } from '@/app/catalog/products/types/product.types'
 import type {
 	BundleExpansionLine,
+	SubmitContext,
 	RequestEventView,
 	RequestFilters,
 	RequestListPagination,
@@ -29,317 +31,6 @@ import type {
 	SubmitResult,
 	TransitionInput,
 } from '@/app/requests/types/requests.types'
-
-/**
- * Interactive-transaction budget: a lock wait on a busy contract or capacity
- * row, plus the bundle writes, fits comfortably; a runaway transaction does not.
- */
-export const TX_OPTIONS = { maxWait: 20_000, timeout: 30_000 }
-
-/** In-request retry budget for transient database failures (ADR 0013). */
-export const RETRY_ATTEMPTS = 3
-
-/**
- * Transient failures only. `40P01`/`40001` are the PostgreSQL deadlock and
- * serialization SQLSTATEs; `P2034` is Prisma's write-conflict/deadlock verdict
- * for interactive transactions; `P1001`/`P1002`/`P1008`/`P1017` are connection
- * loss; `P2024` is a pool-acquire timeout caused by connection pressure. The
- * capacity CHECK (`23514`) and every `AppException` are deterministic and never
- * enter this set.
- */
-const RETRYABLE_CODES = new Set([
-	'40001',
-	'40P01',
-	'P1001',
-	'P1002',
-	'P1008',
-	'P1017',
-	'P2024',
-	'P2034',
-])
-
-const CONSTRAINT_VIOLATION_CODE = '23514'
-
-const UNIQUE_VIOLATION_CODE = 'P2002'
-
-/** The `(customer_id, idempotency_key)` unique index, as Prisma names it in `meta.target`. */
-const IDEMPOTENCY_KEY_FIELDS = ['customer_id', 'idempotency_key']
-
-/**
- * Capacity exhaustion surfaces as the capacity CHECK (ADR 0014). The query
- * engine reports it as an unknown-request error with the SQLSTATE and
- * constraint name only in the message, so the classifier matches that shape —
- * never a blanket `23514`.
- */
-const CAPACITY_CONSTRAINT_PATTERN = /capacity_within_total_check|relation \\?"capacity\\?"/
-
-const SQL_STATE_IN_MESSAGE = /\bcode: "([0-9A-Z]{5})"/
-
-const CONNECTION_LOSS_MESSAGE
-	= /connection (?:closed|reset|lost|refused|terminated)|(?:closed|reset|lost|terminated) the connection|ECONNRESET|ECONNREFUSED|ETIMEDOUT/i
-
-/** Domain gate failures that persist a Rejected outcome instead of throwing. */
-const REJECTION_CODES = new Set<ErrorCode>([
-	'NO_QUOTA_ROW',
-	'QUOTA_CEILING_EXCEEDED',
-	'ACTIVE_REQUEST_CAP_REACHED',
-	'CAPACITY_POOL_MISSING',
-])
-
-function stringField(value: unknown, key: string): string | null {
-	if (typeof value !== 'object' || value === null) {
-		return null
-	}
-
-	const field = (value as Record<string, unknown>)[key]
-
-	return typeof field === 'string' ? field : null
-}
-
-/**
- * Prisma surfaces a raw PostgreSQL SQLSTATE either as the error's own code
- * (driver adapters) or under `meta.code` / `meta.database_error` (query engine).
- */
-function codeFromMeta(error: unknown): string | null {
-	if (typeof error !== 'object' || error === null) {
-		return null
-	}
-
-	const meta = (error as { meta?: unknown }).meta
-
-	if (typeof meta !== 'object' || meta === null) {
-		return null
-	}
-
-	const code = (meta as { code?: unknown }).code
-
-	if (typeof code === 'string') {
-		return code
-	}
-
-	const databaseError = (meta as { database_error?: unknown }).database_error
-
-	if (typeof databaseError === 'string') {
-		return /\b\d{5}\b/.exec(databaseError)?.[0] ?? null
-	}
-
-	return null
-}
-
-function messageOf(error: unknown): string {
-	if (error instanceof Error) {
-		return error.message
-	}
-
-	return typeof error === 'string' ? error : ''
-}
-
-/**
- * The query engine reports a raw SQLSTATE (the CHECK violation, a deadlock) as
- * `PrismaClientUnknownRequestError` with no `code`/`meta`: the SQLSTATE appears
- * only in the rendered message (`PostgresError { code: "23514", ... }`).
- */
-function sqlStateOf(error: unknown): string | null {
-	const code = stringField(error, 'code')
-
-	if (code !== null && /^\d{5}$/.test(code)) {
-		return code
-	}
-
-	return codeFromMeta(error) ?? SQL_STATE_IN_MESSAGE.exec(messageOf(error))?.[1] ?? null
-}
-
-function isConstraintViolation(error: unknown): boolean {
-	return sqlStateOf(error) === CONSTRAINT_VIOLATION_CODE
-}
-
-/**
- * The capacity CHECK is the enforcement of gate 6 (ADR 0014). Only a `23514`
- * raised by the capacity relation is exhaustion; any other `23514` is a bug and
- * keeps propagating.
- */
-function isCapacityExhaustion(error: unknown): boolean {
-	return isConstraintViolation(error) && CAPACITY_CONSTRAINT_PATTERN.test(messageOf(error))
-}
-
-/** The unique violation's target fields, in Prisma's array or comma-string form. */
-function targetFields(error: unknown): string[] {
-	if (typeof error !== 'object' || error === null) {
-		return []
-	}
-
-	const meta = (error as { meta?: unknown }).meta
-
-	if (typeof meta !== 'object' || meta === null) {
-		return []
-	}
-
-	const target = (meta as { target?: unknown }).target
-
-	if (Array.isArray(target)) {
-		return target.filter((field): field is string => typeof field === 'string')
-	}
-
-	if (typeof target === 'string') {
-		return target.split(',').map(field => field.trim())
-	}
-
-	return []
-}
-
-/**
- * Only the `(customer_id, idempotency_key)` unique index can be arbitrated as
- * an idempotency race; another `P2002` is a real error, never a replay.
- */
-function isIdempotencyKeyViolation(error: unknown): boolean {
-	if (stringField(error, 'code') !== UNIQUE_VIOLATION_CODE) {
-		return false
-	}
-
-	const fields = targetFields(error)
-
-	return IDEMPOTENCY_KEY_FIELDS.every(field => fields.includes(field))
-}
-
-/**
- * Every submit gate failure persists a Rejected outcome (ADR 0009). Other
- * domain exceptions and unexpected database errors keep propagating.
- */
-function rejectionReason(error: unknown): ErrorCode | null {
-	if (error instanceof AppException && REJECTION_CODES.has(error.code)) {
-		return error.code
-	}
-
-	return isCapacityExhaustion(error) ? 'INSUFFICIENT_CAPACITY' : null
-}
-
-/**
- * Retryable = deadlock, serialization failure, Prisma write conflict, or
- * connection loss. Deterministic outcomes — constraint violations (the capacity
- * CHECK), domain exceptions, and ordinary bugs — are surfaced immediately.
- */
-export function isTransientError(error: unknown): boolean {
-	if (error instanceof AppException) {
-		return false
-	}
-
-	if (isConstraintViolation(error)) {
-		return false
-	}
-
-	const codes = [stringField(error, 'code'), codeFromMeta(error), sqlStateOf(error)]
-
-	if (codes.some(code => code !== null && RETRYABLE_CODES.has(code))) {
-		return true
-	}
-
-	return CONNECTION_LOSS_MESSAGE.test(messageOf(error))
-}
-
-function backoffDelayMs(attempt: number): number {
-	const ceiling = 10 * 2 ** (attempt - 1)
-
-	return ceiling + randomInt(ceiling)
-}
-
-function sleep(ms: number): Promise<void> {
-	return new Promise((resolve) => {
-		setTimeout(resolve, ms)
-	})
-}
-
-/**
- * Retries a whole logical flow. Every attempt re-runs the same deterministic
- * increment-then-verify: either it still passes or the outcome is settled.
- */
-export async function withRetry<T>(operation: () => Promise<T>): Promise<T> {
-	let attempt = 1
-
-	for (;;) {
-		try {
-			return await operation()
-		}
-		catch (error) {
-			if (attempt >= RETRY_ATTEMPTS || !isTransientError(error)) {
-				throw error
-			}
-
-			await sleep(backoffDelayMs(attempt))
-			attempt += 1
-		}
-	}
-}
-
-/**
- * A requested TTL only shortens the reservation; absent, non-positive, or
- * longer-than-default values all fall back to the configured default.
- */
-export function effectiveTtlSeconds(
-	requested: number | undefined,
-	defaultTtlSeconds: number,
-): number {
-	if (requested === undefined || requested <= 0 || requested >= defaultTtlSeconds) {
-		return defaultTtlSeconds
-	}
-
-	return requested
-}
-
-/**
- * SHA-256 over the effective terms. Two submits with the same key replay only
- * when the product, region, quantity, and effective TTL all match.
- */
-export function payloadHash(
-	productSku: string,
-	regionCode: string,
-	quantity: bigint,
-	ttlSeconds: number,
-): string {
-	const terms = JSON.stringify([productSku, regionCode, quantity.toString(), ttlSeconds])
-
-	return createHash('sha256').update(terms).digest('hex')
-}
-
-/** Strips the ownership/keys the public view must not expose. */
-function toView(record: RequestRecord): RequestView {
-	const { customerId, productId, regionId, payloadHash: hash, ...view } = record
-
-	return view
-}
-
-/** A Reserved request whose deadline has already passed at read time. */
-function isStale(record: RequestRecord): boolean {
-	return record.status === 'RESERVED'
-		&& record.expiry !== null
-		&& record.expiry.getTime() <= Date.now()
-}
-
-/** Constant-time comparison of two SHA-256 hex digests. */
-function samePayloadHash(left: string, right: string): boolean {
-	if (left.length !== right.length) {
-		return false
-	}
-
-	return timingSafeEqual(Buffer.from(left, 'utf8'), Buffer.from(right, 'utf8'))
-}
-
-function replay(record: RequestRecord, hash: string): SubmitResult {
-	if (!samePayloadHash(record.payloadHash, hash)) {
-		throw new AppException('IDEMPOTENCY_CONFLICT')
-	}
-
-	return { request: toView(record), replayed: true }
-}
-
-/** Everything one submit attempt needs after the catalog lookups. */
-interface SubmitContext {
-	customerId: string
-	input: SubmitInput
-	product: ProductView
-	region: RegionView
-	hash: string
-	ttlSeconds: number
-}
 
 /**
  * Owns the Request aggregate. Submit is one logical flow: replay check first,
@@ -359,15 +50,10 @@ export class RequestsService {
 		@Inject(OfferingsService) private readonly offerings: OfferingsService,
 		@Inject(CapacityService) private readonly capacity: CapacityService,
 		@Inject(ContractsService) private readonly contracts: ContractsService,
-		@Inject(reservationsConfig.KEY) private readonly reservations: ReservationsConfig,
+		@Inject(ConfigService) private readonly configService: ConfigService,
 	) {}
 
-	/**
-	 * Reserve a product bundle, persist a justified rejection, or replay the
-	 * outcome already stored for the `(customer, idempotency key)` pair. The
-	 * whole flow is retried: a replay that races a commit, a catalog read, and
-	 * the fresh rejection transaction all settle on the next attempt.
-	 */
+	/** * Reserve a product bundle, persist a justified rejection, or replay the */
 	submit(customerId: string, input: SubmitInput): Promise<SubmitResult> {
 		return withRetry(() => this.submitOnce(customerId, input))
 	}
@@ -397,10 +83,8 @@ export class RequestsService {
 	}
 
 	/**
-	 * Reserved → Expired, only once the deadline has passed. Used by the sweep
-	 * and the lazy read: `false` means another caller already settled the row,
-	 * it was never Reserved, or it does not exist — never an error. The deadline
-	 * is compared in SQL against this instance's clock (ADR 0022).
+	 * * Reserved → Expired, only once the deadline has passed. Used by the sweep
+	 * * is compared in SQL against this instance's clock (ADR 0022).
 	 */
 	async expireOne(id: string): Promise<boolean> {
 		const record = await this.applyTransition({
@@ -414,21 +98,17 @@ export class RequestsService {
 		return record !== null
 	}
 
-	/**
-	 * Read one request. A stale Reserved row is expired first, best-effort, so
-	 * the returned status always reflects the deadline; transient failures are
-	 * swallowed (the sweep will catch the row), real errors are not.
-	 */
+	/** * Read one request. A stale Reserved row is expired first, best-effort, so */
 	async get(customerId: string, id: string): Promise<RequestView> {
 		const record = await this.owned(customerId, id)
 
-		if (!isStale(record)) {
-			return toView(record)
+		if (!this.isStale(record)) {
+			return this.toView(record)
 		}
 
 		await this.lazyExpire(id)
 
-		return toView(await this.owned(customerId, id))
+		return this.toView(await this.owned(customerId, id))
 	}
 
 	/** The customer's request history, scoped and paginated; reads never mutate. */
@@ -439,7 +119,7 @@ export class RequestsService {
 	): Promise<RequestListResult> {
 		const result = await this.requests.list(this.prisma, { customerId, filters, pagination })
 
-		return { ...result, items: result.items.map(toView) }
+		return { ...result, items: result.items.map(row => this.toView(row)) }
 	}
 
 	/** The ordered event log of an owned request — the explainable timeline. */
@@ -452,7 +132,7 @@ export class RequestsService {
 	private async submitOnce(customerId: string, input: SubmitInput): Promise<SubmitResult> {
 		const ttlSeconds = effectiveTtlSeconds(
 			input.reservationTtlSeconds,
-			this.reservations.defaultTtlSeconds,
+			this.configService.getOrThrow<number>('reservations.defaultTtlSeconds'),
 		)
 		const hash = payloadHash(input.productSku, input.regionCode, input.quantity, ttlSeconds)
 
@@ -463,7 +143,7 @@ export class RequestsService {
 		)
 
 		if (existing !== null) {
-			return replay(existing, hash)
+			return this.replay(existing, hash)
 		}
 
 		const product = await this.products.getProductWithBundle(input.productSku)
@@ -479,7 +159,7 @@ export class RequestsService {
 		try {
 			const record = await this.reserve(context)
 
-			return { request: toView(record), replayed: false }
+			return { request: this.toView(record), replayed: false }
 		}
 		catch (error) {
 			return this.recover(context, error)
@@ -523,11 +203,7 @@ export class RequestsService {
 		return null
 	}
 
-	/**
-	 * Gates 3–6 in one transaction, in the global lock order: the contract row
-	 * first, then the capacity rows in canonical order. Any throw rolls back
-	 * every increment; the capacity CHECK aborts the transaction on exhaustion.
-	 */
+	/** * Gates 3–6 in one transaction, in the global lock order: the contract row */
 	private reserve(context: SubmitContext): Promise<RequestRecord> {
 		const { customerId, input, product, region, hash, ttlSeconds } = context
 
@@ -570,13 +246,9 @@ export class RequestsService {
 		}, TX_OPTIONS)
 	}
 
-	/**
-	 * A failed submit transaction has already aborted, so a gate outcome is
-	 * persisted in a fresh transaction; a lost idempotency race replays the
-	 * winner; anything else is a real error.
-	 */
+	/** * A failed submit transaction has already aborted, so a gate outcome is */
 	private async recover(context: SubmitContext, error: unknown): Promise<SubmitResult> {
-		const reason = rejectionReason(error)
+		const reason = this.rejectionReason(error)
 
 		if (reason !== null) {
 			return this.reject(context, reason)
@@ -606,7 +278,7 @@ export class RequestsService {
 				TX_OPTIONS,
 			)
 
-			return { request: toView(record), replayed: false }
+			return { request: this.toView(record), replayed: false }
 		}
 		catch (error) {
 			const arbitration = await this.arbitrate(context, error)
@@ -627,7 +299,7 @@ export class RequestsService {
 		context: SubmitContext,
 		error: unknown,
 	): Promise<SubmitResult | null> {
-		if (!isIdempotencyKeyViolation(error)) {
+		if (!this.isIdempotencyKeyViolation(error)) {
 			return null
 		}
 
@@ -637,15 +309,10 @@ export class RequestsService {
 			context.input.idempotencyKey,
 		)
 
-		return winner === null ? null : replay(winner, context.hash)
+		return winner === null ? null : this.replay(winner, context.hash)
 	}
 
-	/**
-	 * One transition transaction, in the global lock order: the Request guard
-	 * (its update takes the row lock) and its event first, then the contract
-	 * row, then the capacity rows from the stored snapshot. All or none — a
-	 * failed shift rolls the status change back with it.
-	 */
+	/** * One transition transaction, in the global lock order: the Request guard */
 	private async applyTransition(input: TransitionInput): Promise<RequestRecord | null> {
 		return this.prisma.$transaction(async (tx) => {
 			const won = await this.requests.transition(tx, input)
@@ -704,7 +371,7 @@ export class RequestsService {
 		const record = await this.applyTransition(input)
 
 		if (record !== null) {
-			return toView(record)
+			return this.toView(record)
 		}
 
 		const current = await this.requests.findById(this.prisma, input.id)
@@ -740,5 +407,88 @@ export class RequestsService {
 				throw error
 			}
 		}
+	}
+
+	/** Strips the ownership/keys the public view must not expose. */
+	private toView(record: RequestRecord): RequestView {
+		const { customerId, productId, regionId, payloadHash: hash, ...view } = record
+
+		return view
+	}
+
+	/** A Reserved request whose deadline has already passed at read time. */
+	private isStale(record: RequestRecord): boolean {
+		return record.status === 'RESERVED'
+			&& record.expiry !== null
+			&& record.expiry.getTime() <= Date.now()
+	}
+
+	private samePayloadHash(left: string, right: string): boolean {
+		if (left.length !== right.length) {
+			return false
+		}
+
+		return timingSafeEqual(Buffer.from(left, 'utf8'), Buffer.from(right, 'utf8'))
+	}
+
+	private replay(record: RequestRecord, hash: string): SubmitResult {
+		if (!this.samePayloadHash(record.payloadHash, hash)) {
+			throw new AppException('IDEMPOTENCY_CONFLICT')
+		}
+
+		return { request: this.toView(record), replayed: true }
+	}
+
+	/**
+	 * Every submit gate failure persists a Rejected outcome (ADR 0009). Other
+	 * domain exceptions and unexpected database errors keep propagating.
+	 */
+	private rejectionReason(error: unknown): ErrorCode | null {
+		if (error instanceof AppException && REJECTION_CODES.has(error.code)) {
+			return error.code
+		}
+
+		return this.isCapacityExhaustion(error) ? 'INSUFFICIENT_CAPACITY' : null
+	}
+
+	/** Only a `23514` raised by the capacity relation is exhaustion (ADR 0014). */
+	private isCapacityExhaustion(error: unknown): boolean {
+		return isConstraintViolation(error) && CAPACITY_CONSTRAINT_PATTERN.test(messageOf(error))
+	}
+
+	/** The unique violation's target fields, in Prisma's array or comma-string form. */
+	private targetFields(error: unknown): string[] {
+		if (typeof error !== 'object' || error === null) {
+			return []
+		}
+
+		const meta = (error as { meta?: unknown }).meta
+
+		if (typeof meta !== 'object' || meta === null) {
+			return []
+		}
+
+		const target = (meta as { target?: unknown }).target
+
+		if (Array.isArray(target)) {
+			return target.filter((field): field is string => typeof field === 'string')
+		}
+
+		if (typeof target === 'string') {
+			return target.split(',').map(field => field.trim())
+		}
+
+		return []
+	}
+
+	/** Only the idempotency unique index arbitrates a race; another `P2002` is real. */
+	private isIdempotencyKeyViolation(error: unknown): boolean {
+		if (stringField(error, 'code') !== UNIQUE_VIOLATION_CODE) {
+			return false
+		}
+
+		const fields = this.targetFields(error)
+
+		return IDEMPOTENCY_KEY_FIELDS.every(field => fields.includes(field))
 	}
 }

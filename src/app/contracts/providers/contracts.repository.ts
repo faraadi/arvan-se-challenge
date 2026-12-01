@@ -4,7 +4,7 @@ import { AppException } from '@/lib/utils/app.exception'
 import { PrismaService } from '@/lib/modules/prisma/prisma.service'
 
 import type { Prisma } from '@prisma/client'
-import type { CustomerIdentity } from '@/lib/guards/auth.guard'
+import type { CustomerIdentity } from '@/lib/guards/types/auth.types'
 import type { ContractRow, ContractUsage } from '@/app/contracts/types/contracts.types'
 
 function quotaKey({ customerId, productId }: ContractUsage): {
@@ -22,9 +22,8 @@ function assertQuotaRow(count: number): void {
 }
 
 /**
- * The read-back is the ceiling's enforcement: the quota row deliberately has no
- * CHECK constraint, because grandfathered usage may legitimately stand above a
- * lowered ceiling (ADR 0006). Only new reservations reach this check.
+ * * The read-back is the ceiling's enforcement: the quota row deliberately has no
+ * * lowered ceiling (ADR 0006). Only new reservations reach this check.
  */
 function assertWithinCeiling(row: ContractRow | null): asserts row is ContractRow {
 	if (row === null) {
@@ -37,12 +36,8 @@ function assertWithinCeiling(row: ContractRow | null): asserts row is ContractRo
 }
 
 /**
- * The only data-access point for the `customers` and `quotas` tables. Writes
- * follow increment-then-verify (ADR 0014): the unconditional ORM increment
- * takes the row lock, serializing every submit for the same (customer,
- * product), and the in-transaction read-back verifies the ceiling. Commit and
- * release never read the ceiling — existing usage above a lowered ceiling still
- * transitions normally (grandfathering, ADR 0006).
+ * * The only data-access point for the `customers` and `quotas` tables. Writes
+ * * follow increment-then-verify (ADR 0014): the unconditional ORM increment
  */
 @Injectable()
 export class ContractsRepository {

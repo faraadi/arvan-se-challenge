@@ -185,6 +185,16 @@ Scheduled jobs must be safe to run more than once. Use database coordination/loc
 - Do not hardcode secrets, credentials, or environment-specific values.
 - Follow the versions, package manager, scripts, and conventions already established by the repository. Do not upgrade major dependencies without a clear reason and approval.
 
+### Code organization conventions (owner-confirmed 2026-12-01)
+
+- Module-level constants live in the module's single `*.constant.ts` file, grouped — never inline in services/controllers, and never one file per constant.
+- All configuration access goes through the injected `ConfigService`, read per key as `get/getOrThrow<T>('scope.key')`; required keys use `getOrThrow`, optional keys keep an explicit fallback. Application code never imports from `@/configs/**` — the only import site is the registration in `app.module.ts` (type imports included in the ban).
+- Comments are at most two lines: intent and invariants only. A comment that restates the code is deleted, not rewritten; ADR pointers are one line.
+- Service, controller, and repository files open with imports and then the class. Single-use helpers are private methods; shared helpers live in the module's one `utils/` file or `@/lib/utils`; dead helpers are deleted.
+- Interfaces and types live in the module's `types/*.types.ts` (or `src/types/`), never embedded in behavior files.
+- Logging goes through the injected `LoggerService` (`src/lib/modules/logger`), injected as `private readonly logger: LoggerService`. Logger contexts are `ClassName.name` — `main.ts`'s `'Bootstrap'` is the one non-class exception. `@nestjs/common`'s `Logger` class is never used directly.
+- No `!` definite-assignment property assertions — declare properties properly and assign them in the constructor or at use site.
+
 ## 9. Database Guidelines
 
 - Use PostgreSQL-specific capabilities deliberately and document important choices.
@@ -208,6 +218,7 @@ Do not finalize the schema before the domain rules and allocation invariants are
 - Do not trust a customer identifier supplied by a caller as proof of identity. Authentication is out of scope, but document that production identity must come from a trusted authentication context.
 - Document error responses, especially capacity exhaustion, quota exhaustion, invalid transitions, expired reservations, and idempotency conflicts.
 - Provide OpenAPI documentation for the implemented API.
+- `/docs` serves the `@scalar/nestjs-api-reference` UI; the raw OpenAPI document stays at `/docs-json`.
 
 ## 11. Testing Requirements
 

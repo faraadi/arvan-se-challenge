@@ -13,17 +13,14 @@ import {
 	type INestApplication,
 } from '@nestjs/common'
 
+import { extractBearerToken } from '@/lib/guards/auth.utils'
 import { MetricsService } from '@/lib/modules/metrics/metrics.service'
+import { AuthGuard, CUSTOMER_RESOLVER } from '@/lib/guards/auth.guard'
 import { CurrentCustomer } from '@/lib/decorators/current-customer.decorator'
-import {
-	AuthGuard,
-	CUSTOMER_RESOLVER,
-	extractBearerToken,
-} from '@/lib/guards/auth.guard'
 
 import type { Server } from 'node:http'
-import type { CustomerIdentity } from '@/lib/guards/auth.guard'
 import type { AuthenticatedRequest } from '@/types/request.types'
+import type { CustomerIdentity } from '@/lib/guards/types/auth.types'
 
 interface GuardFixture {
 	guard: AuthGuard

@@ -6,11 +6,12 @@ import { ConfigModule } from '@nestjs/config'
 import { PrismaClient } from '@prisma/client'
 
 import { CatalogModule } from '@/app/catalog/catalog.module'
+import { reservationsConfig, loggingConfig } from '@/configs'
 import { CapacityModule } from '@/app/capacity/capacity.module'
 import { RequestsModule } from '@/app/requests/requests.module'
+import { LoggerModule } from '@/lib/modules/logger/logger.module'
 import { PrismaModule } from '@/lib/modules/prisma/prisma.module'
 import { ContractsModule } from '@/app/contracts/contracts.module'
-import { reservationsConfig } from '@/configs/reservations.config'
 import { PrismaService } from '@/lib/modules/prisma/prisma.service'
 import { MetricsModule } from '@/lib/modules/metrics/metrics.module'
 import { RequestsService } from '@/app/requests/providers/requests.service'
@@ -74,7 +75,8 @@ export interface RequestsTestContext {
 export async function createRequestsModule(): Promise<RequestsTestContext> {
 	const moduleRef = await Test.createTestingModule({
 		imports: [
-			ConfigModule.forRoot({ isGlobal: true, load: [reservationsConfig] }),
+			ConfigModule.forRoot({ isGlobal: true, load: [reservationsConfig, loggingConfig] }),
+			LoggerModule,
 			PrismaModule,
 			// The /v1 controllers declare @UseGuards(AuthGuard), whose guard class
 			// is instantiated at module init and injects MetricsService.

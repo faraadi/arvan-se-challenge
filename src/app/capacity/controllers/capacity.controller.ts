@@ -1,4 +1,3 @@
-import { Throttle } from '@nestjs/throttler'
 import { Controller, Get, Query, UseGuards } from '@nestjs/common'
 import {
 	ApiBadRequestResponse,
@@ -13,30 +12,20 @@ import {
 import { serialize } from '@/lib/utils/serialize'
 import { AuthGuard } from '@/lib/guards/auth.guard'
 import { AppException } from '@/lib/utils/app.exception'
-import { throttlingConfig } from '@/configs/throttling.config'
 import { CapacityService } from '@/app/capacity/providers/capacity.service'
 import { CapacityResponseDto } from '@/app/capacity/dto/capacity-response.dto'
+import { ThrottleBucket } from '@/app/ops/decorators/throttle-bucket.decorator'
 
 @ApiTags('Capacity')
+// Declares the `capacityView` bucket: the ops gate applies the bucket to this
+// route only; the limit lives in the throttler module's ConfigService options.
+@ThrottleBucket('capacityView')
 @UseGuards(AuthGuard)
-// Declares the `capacityView` bucket so `skipUnlessDeclared('capacityView')`
-// (ops module) lets the global throttler guard apply it to this route only.
-// `throttlingConfig()` reads `process.env` directly — the same source the
-// ConfigService load factory uses — and is called at decoration time because
-// decorators evaluate at import, before any ConfigService exists.
-@Throttle({
-	capacityView: { limit: throttlingConfig().capacityViewPerMin, ttl: 60_000 },
-})
 @Controller('capacity')
 export class CapacityController {
 	constructor(private readonly capacity: CapacityService) {}
 
-	/**
-	 * `GET /v1/capacity?region={code}` — the advisory availability view (no locks;
-	 * the authoritative check is the submit transaction). Thin by design
-	 * (modules.md): the guard establishes identity, the service owns the view,
-	 * this class owns the query boundary and the wire shape.
-	 */
+	/** * `GET /v1/capacity?region={code}` — the advisory availability view (no locks; */
 	@ApiOperation({
 		summary: 'View the advisory availability of a region',
 		description:

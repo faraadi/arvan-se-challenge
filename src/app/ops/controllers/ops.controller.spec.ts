@@ -2,16 +2,15 @@ import { join } from 'node:path'
 
 import request from 'supertest'
 import { Test } from '@nestjs/testing'
-import { Throttle } from '@nestjs/throttler'
-import { ConfigModule } from '@nestjs/config'
+import { ConfigService, ConfigModule } from '@nestjs/config'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { Controller, Get, type INestApplication } from '@nestjs/common'
 import { AcceptLanguageResolver, I18nJsonLoader, I18nModule } from 'nestjs-i18n'
 
 import { OpsModule } from '@/app/ops/ops.module'
 import { HttpModule } from '@/lib/modules/http/http.module'
-import { throttlingConfig } from '@/configs/throttling.config'
 import { PrismaService } from '@/lib/modules/prisma/prisma.service'
+import { ThrottleBucket } from '@/app/ops/decorators/throttle-bucket.decorator'
 
 import type { Server } from 'node:http'
 
@@ -23,7 +22,7 @@ class ProbeController {
 	}
 
 	@Get('submit')
-	@Throttle({ submit: { ttl: 60_000, limit: 2 } })
+	@ThrottleBucket('submit')
 	submit(): { ok: boolean } {
 		return { ok: true }
 	}
@@ -32,19 +31,13 @@ class ProbeController {
 describe('OpsController', () => {
 	let app: INestApplication
 	let queryRaw: ReturnType<typeof vi.fn>
-	let previousSubmitPerMin: string | undefined
-	let previousGlobalPerMin: string | undefined
 
 	beforeAll(async () => {
-		previousSubmitPerMin = process.env.THROTTLE_SUBMIT_PER_MIN
-		previousGlobalPerMin = process.env.THROTTLE_GLOBAL_PER_MIN
-		process.env.THROTTLE_SUBMIT_PER_MIN = '2'
-		process.env.THROTTLE_GLOBAL_PER_MIN = '1000'
 		queryRaw = vi.fn().mockResolvedValue([{ '?column?': 1 }])
 
 		const moduleRef = await Test.createTestingModule({
 			imports: [
-				ConfigModule.forRoot({ isGlobal: true, load: [throttlingConfig] }),
+				ConfigModule.forRoot({ isGlobal: true }),
 				// The filters inject I18nService; HttpModule alone does not provide it.
 				I18nModule.forRoot({
 					fallbackLanguage: 'en',
@@ -62,6 +55,31 @@ describe('OpsController', () => {
 		})
 			.overrideProvider(PrismaService)
 			.useValue({ $queryRaw: queryRaw })
+			// The throttler module's bucket limits come from ConfigService; the
+			// override pins them here without importing the config factories.
+			.overrideProvider(ConfigService)
+			.useValue({
+				get: (key: string) => ({
+					'logging.dir': 'logs',
+					'logging.retentionDays': 1,
+				})[key],
+				getOrThrow: (key: string) => {
+					const values: Record<string, string | number> = {
+						'throttling.globalPerMin': 1000,
+						'throttling.submitPerMin': 2,
+						'throttling.capacityViewPerMin': 120,
+						'logging.level': 'silent',
+						'logging.dir': 'logs',
+						'logging.retentionDays': 1,
+					}
+					const value = values[key]
+					if (value === undefined) {
+						throw new Error(`unexpected config key: ${key}`)
+					}
+
+					return value
+				},
+			})
 			.compile()
 
 		app = moduleRef.createNestApplication()
@@ -69,20 +87,6 @@ describe('OpsController', () => {
 	})
 
 	afterAll(async () => {
-		if (previousSubmitPerMin === undefined) {
-			delete process.env.THROTTLE_SUBMIT_PER_MIN
-		}
-		else {
-			process.env.THROTTLE_SUBMIT_PER_MIN = previousSubmitPerMin
-		}
-
-		if (previousGlobalPerMin === undefined) {
-			delete process.env.THROTTLE_GLOBAL_PER_MIN
-		}
-		else {
-			process.env.THROTTLE_GLOBAL_PER_MIN = previousGlobalPerMin
-		}
-
 		await app.close()
 	})
 

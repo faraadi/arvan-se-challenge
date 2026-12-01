@@ -8,13 +8,13 @@ import { SchedulerRegistry } from '@nestjs/schedule'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { CatalogModule } from '@/app/catalog/catalog.module'
-import { AppLogger } from '@/lib/modules/logger/logger.service'
+import { reservationsConfig, loggingConfig } from '@/configs'
 import { CapacityModule } from '@/app/capacity/capacity.module'
 import { RequestsModule } from '@/app/requests/requests.module'
 import { LoggerModule } from '@/lib/modules/logger/logger.module'
 import { PrismaModule } from '@/lib/modules/prisma/prisma.module'
 import { ContractsModule } from '@/app/contracts/contracts.module'
-import { reservationsConfig } from '@/configs/reservations.config'
+import { LoggerService } from '@/lib/modules/logger/logger.service'
 import { PrismaService } from '@/lib/modules/prisma/prisma.service'
 import { MetricsModule } from '@/lib/modules/metrics/metrics.module'
 import { MetricsService } from '@/lib/modules/metrics/metrics.service'
@@ -35,7 +35,7 @@ interface WorkerTestContext {
 	requests: RequestsService
 	worker: ExpiryWorkerService
 	metrics: MetricsService
-	logger: AppLogger
+	logger: LoggerService
 	close: () => Promise<void>
 }
 
@@ -84,7 +84,7 @@ let world: TestWorld
 async function createWorkerModule(): Promise<WorkerTestContext> {
 	const moduleRef = await Test.createTestingModule({
 		imports: [
-			ConfigModule.forRoot({ isGlobal: true, load: [reservationsConfig] }),
+			ConfigModule.forRoot({ isGlobal: true, load: [reservationsConfig, loggingConfig] }),
 			PrismaModule,
 			LoggerModule,
 			MetricsModule,
@@ -108,7 +108,7 @@ async function createWorkerModule(): Promise<WorkerTestContext> {
 		requests: moduleRef.get(RequestsService),
 		worker: moduleRef.get(ExpiryWorkerService),
 		metrics: moduleRef.get(MetricsService),
-		logger: moduleRef.get(AppLogger),
+		logger: moduleRef.get(LoggerService),
 		close: () => moduleRef.close(),
 	}
 }

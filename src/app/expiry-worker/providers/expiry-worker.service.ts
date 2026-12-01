@@ -2,32 +2,17 @@ import { Interval } from '@nestjs/schedule'
 import { ConfigService } from '@nestjs/config'
 import { Inject, Injectable } from '@nestjs/common'
 
-import { AppLogger } from '@/lib/modules/logger/logger.service'
+import { LoggerService } from '@/lib/modules/logger/logger.service'
 import { PrismaService } from '@/lib/modules/prisma/prisma.service'
 import { MetricsService } from '@/lib/modules/metrics/metrics.service'
 import { RequestsService } from '@/app/requests/providers/requests.service'
-import { sweepIntervalMs } from '@/app/expiry-worker/expiry-worker.constant'
+import { SWEEP_NAME, sweepIntervalMs } from '@/app/expiry-worker/expiry-worker.constant'
 
-import type { ReservationsConfig } from '@/configs/reservations.config'
-
-const LOG_CONTEXT = 'ExpiryWorker'
-
-/** The worker name: the scheduler job and its seeded lease row. */
-const SWEEP_NAME = 'sweep'
-
-export interface SweepCycleOutcome {
-	result: 'run' | 'skipped'
-	expired: number
-}
+import type { SweepCycleOutcome } from '@/app/expiry-worker/types/expiry-worker.types'
 
 /**
- * The periodic expiry sweep. Each cycle first takes the `worker_lock` lease as
- * the cross-instance single-executor gate, then drains expired Reserved
- * requests one short transaction at a time via `RequestsService.expireOne`.
- *
- * The lease is ownership, not correctness (ADR 0014): a duplicate cycle is a
- * guarded no-op per request, so a cycle that outlives its lease only wastes
- * work. There is deliberately no process-local "is running" flag.
+ * * The periodic expiry sweep. Each cycle first takes the `worker_lock` lease as
+ * * The lease is ownership, not correctness (ADR 0014): a duplicate cycle is a
  */
 @Injectable()
 export class ExpiryWorkerService {
@@ -35,24 +20,15 @@ export class ExpiryWorkerService {
 		@Inject(PrismaService) private readonly prisma: PrismaService,
 		@Inject(RequestsService) private readonly requests: RequestsService,
 		@Inject(MetricsService) private readonly metrics: MetricsService,
-		@Inject(AppLogger) private readonly logger: AppLogger,
-		@Inject(ConfigService) private readonly config: ConfigService,
+		@Inject(LoggerService) private readonly logger: LoggerService,
+		@Inject(ConfigService) private readonly configService: ConfigService,
 	) {}
 
-	private get reservations(): ReservationsConfig {
-		return this.config.getOrThrow<ReservationsConfig>('reservations')
-	}
-
-	/**
-	 * One cycle: lease, then the claim loop, then metrics. A failed expiry ends
-	 * this cycle without masking the error; the next interval retries the row.
-	 * Every cycle that took the lease gives it back, so the cadence matches the
-	 * fixed interval instead of the lease TTL.
-	 */
+	/** * One cycle: lease, then the claim loop, then metrics. A failed expiry ends */
 	async runCycle(): Promise<SweepCycleOutcome> {
 		const startedAt = Date.now()
 		const now = new Date()
-		const leaseUntil = new Date(now.getTime() + this.reservations.sweepLeaseMs)
+		const leaseUntil = new Date(now.getTime() + this.configService.getOrThrow<number>('reservations.sweepLeaseMs'))
 
 		const lease = await this.prisma.workerLock.updateMany({
 			where: { name: SWEEP_NAME, lockedUntil: { lte: now } },
@@ -61,7 +37,7 @@ export class ExpiryWorkerService {
 
 		if (lease.count === 0) {
 			this.metrics.recordSweepCycle('skipped')
-			this.logger.info('Expiry sweep skipped: lease held by another instance', LOG_CONTEXT)
+			this.logger.info('Expiry sweep skipped: lease held by another instance', ExpiryWorkerService.name)
 
 			return { result: 'skipped', expired: 0 }
 		}
@@ -76,11 +52,7 @@ export class ExpiryWorkerService {
 		}
 	}
 
-	/**
-	 * The claim loop. Candidate ids already attempted in this cycle are skipped
-	 * outright: a candidate that did not expire can still match the frozen cycle
-	 * clock (a backwards step), and re-running it would spin without progress.
-	 */
+	/** * The claim loop. Candidate ids already attempted in this cycle are skipped */
 	private async drainExpired(now: Date, startedAt: number): Promise<SweepCycleOutcome> {
 		const attempted = new Set<string>()
 
@@ -117,7 +89,7 @@ export class ExpiryWorkerService {
 					this.metrics.recordSweepExpired(expired)
 				}
 
-				this.logger.error('Expiry sweep stopped on a failed request expiry', LOG_CONTEXT, {
+				this.logger.error('Expiry sweep stopped on a failed request expiry', ExpiryWorkerService.name, {
 					error: error instanceof Error ? error.message : String(error),
 					expired,
 					requestId: candidate.id,
@@ -135,7 +107,7 @@ export class ExpiryWorkerService {
 		}
 
 		this.metrics.markSweepRun()
-		this.logger.info('Expiry sweep completed', LOG_CONTEXT, {
+		this.logger.info('Expiry sweep completed', ExpiryWorkerService.name, {
 			durationMs: Date.now() - startedAt,
 			expired,
 		})
@@ -143,11 +115,7 @@ export class ExpiryWorkerService {
 		return { result: 'run', expired }
 	}
 
-	/**
-	 * Hands the lease back, conditionally on still holding this very deadline: if
-	 * the cycle overran and another instance took the lease, it keeps it. A
-	 * failed release is not the cycle's failure — the lease simply expires.
-	 */
+	/** * Hands the lease back, conditionally on still holding this very deadline: if */
 	private async releaseLease(leaseUntil: Date): Promise<void> {
 		try {
 			await this.prisma.workerLock.updateMany({
@@ -156,7 +124,7 @@ export class ExpiryWorkerService {
 			})
 		}
 		catch (error) {
-			this.logger.warn('Expiry sweep lease release failed; it will expire naturally', LOG_CONTEXT, {
+			this.logger.warn('Expiry sweep lease release failed; it will expire naturally', ExpiryWorkerService.name, {
 				error: error instanceof Error ? error.message : String(error),
 			})
 		}
@@ -169,7 +137,7 @@ export class ExpiryWorkerService {
 			await this.runCycle()
 		}
 		catch (error) {
-			this.logger.error('Expiry sweep cycle failed', LOG_CONTEXT, {
+			this.logger.error('Expiry sweep cycle failed', ExpiryWorkerService.name, {
 				error: error instanceof Error ? error.message : String(error),
 			})
 		}

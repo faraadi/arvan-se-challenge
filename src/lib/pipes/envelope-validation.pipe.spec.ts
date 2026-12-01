@@ -9,7 +9,7 @@ import type { ArgumentMetadata } from '@nestjs/common'
 
 class BodyDto {
 	@IsString()
-	prop!: string
+	prop: string
 }
 
 const BODY_META: ArgumentMetadata = { type: 'body', metatype: BodyDto, data: '' }

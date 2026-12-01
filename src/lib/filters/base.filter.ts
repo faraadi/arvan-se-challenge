@@ -3,20 +3,15 @@ import { ArgumentsHost, Catch, type ExceptionFilter } from '@nestjs/common'
 
 import { errorEnvelope } from '@/lib/utils/envelope'
 import { ERROR_CODES } from '@/lib/utils/error-codes'
-import { AppLogger } from '@/lib/modules/logger/logger.service'
+import { LoggerService } from '@/lib/modules/logger/logger.service'
 
 import type { Request, Response } from 'express'
 
-/**
- * Catch-all for anything the specific filters do not handle: 500
- * `INTERNAL_ERROR` with the generic localized message — no exception text
- * reaches the client. The stack (when present) is logged, never headers,
- * tokens, or bodies.
- */
+/** * Catch-all for anything the specific filters do not handle: 500 */
 @Catch()
 export class BaseFilter implements ExceptionFilter {
 	constructor(
-		private readonly logger: AppLogger,
+		private readonly logger: LoggerService,
 		private readonly i18n: I18nService,
 	) {}
 
@@ -45,7 +40,7 @@ export class BaseFilter implements ExceptionFilter {
 			metadata.stack = exception.stack
 		}
 
-		this.logger.error('HTTP request failed', 'BaseFilter', metadata)
+		this.logger.error('HTTP request failed', BaseFilter.name, metadata)
 
 		response.status(500).json(errorEnvelope(code, message))
 	}

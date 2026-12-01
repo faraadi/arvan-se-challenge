@@ -104,11 +104,8 @@ function listWhere(customerId: string, filters: RequestFilters): Prisma.RequestW
 }
 
 /**
- * The transition guard. A Request leaves Reserved at most once: the id scopes
- * one row, the status is the precondition, an optional customer id prevents a
- * foreign caller from transitioning it, and the expiry deadline gates the
- * System-driven transition. The deadline comparison runs in SQL, but `input.now`
- * is application-supplied by owner decision (ADR 0022).
+ * * The transition guard. A Request leaves Reserved at most once: the id scopes
+ * * is application-supplied by owner decision (ADR 0022).
  */
 function transitionWhere(input: TransitionInput): Prisma.RequestWhereInput {
 	const where: Prisma.RequestWhereInput = { id: input.id, status: 'RESERVED' }
@@ -134,11 +131,7 @@ function cursorAnchor(cursor: CursorPayload): Prisma.RequestWhereInput {
 	}
 }
 
-/**
- * The only data-access point for `requests`, `request_resources`, and
- * `request_events`. Every write runs on the caller's transaction so the submit
- * orchestration keeps one transaction boundary and the global lock order.
- */
+/** * The only data-access point for `requests`, `request_resources`, and */
 @Injectable()
 export class RequestsRepository {
 	constructor(
@@ -224,12 +217,7 @@ export class RequestsRepository {
 			.then(toRecord)
 	}
 
-	/**
-	 * The status-preconditioned guard: count 1 wins the transition, count 0 is a
-	 * terminal row, a lost race, or an expired deadline not yet reached. The
-	 * event is written only by the winner, in the caller's transaction — one
-	 * transition, one event, all or none.
-	 */
+	/** * The status-preconditioned guard: count 1 wins the transition, count 0 is a */
 	async transition(tx: Prisma.TransactionClient, input: TransitionInput): Promise<boolean> {
 		const { count } = await tx.request.updateMany({
 			where: transitionWhere(input),

@@ -1,32 +1,28 @@
 import 'reflect-metadata'
 import { NestFactory } from '@nestjs/core'
 import { ConfigService } from '@nestjs/config'
-import { Logger, type INestApplication } from '@nestjs/common'
+import { apiReference } from '@scalar/nestjs-api-reference'
 import { DocumentBuilder, SwaggerModule, type OpenAPIObject } from '@nestjs/swagger'
 
 import { AppModule } from '@/app/app.module'
+import { LoggerService } from '@/lib/modules/logger/logger.service'
 import { EnvelopeValidationPipe } from '@/lib/pipes/envelope-validation.pipe'
 
-/**
- * The runtime boundary shared by every entry point (the e2e support boots
- * the same rules): the global `/v1` prefix with the ops probes excluded —
- * they live at the root by design (ADR 0016) — and the single validation
- * boundary, whose rejections carry the envelope's boundary codes by request
- * location (query/path → `INVALID_QUERY`, body → `INVALID_BODY`).
- */
+import type { INestApplication } from '@nestjs/common'
+
+/** The runtime boundary the e2e support shares: the `/v1` prefix (ops probes stay at the root, ADR 0016) and the global validation boundary. */
 export function configureApp(app: INestApplication): void {
 	app.setGlobalPrefix('v1', { exclude: ['healthz', 'readyz', 'metrics'] })
 	app.useGlobalPipes(new EnvelopeValidationPipe())
 }
 
 /**
- * Serves the OpenAPI document at `/docs` (UI) and `/docs-json` (raw spec —
- * the wire-name contract, docs/design/api.md). `createDocument` is called
- * WITHOUT `ignoreGlobalPrefix` so every spec path carries `/v1`; the ops
- * probes stay out of the spec entirely (ADR 0016 — ops surface, not API
- * contract).
+ * Builds the OpenAPI document (the wire-name contract) and serves it twice:
+ * Scalar's UI at `/docs`, the raw JSON at `/docs-json`. Paths carry `/v1`
+ * (no `ignoreGlobalPrefix`); the root-level ops probes stay out of the spec
+ * (ADR 0016 — ops surface, not API contract).
  */
-export function configureSwagger(app: INestApplication): OpenAPIObject {
+export function configureOpenApi(app: INestApplication): OpenAPIObject {
 	const config = new DocumentBuilder()
 		.setTitle('Arvan Capacity Allocation API')
 		.setDescription(
@@ -41,15 +37,17 @@ export function configureSwagger(app: INestApplication): OpenAPIObject {
 
 	const document = SwaggerModule.createDocument(app, config)
 
-	// The document covers the `/v1` API surface only: the root-level ops
-	// probes (`/healthz`, `/readyz`, `/metrics` — ADR 0016) are ops surface,
-	// not API contract, so every non-`/v1` path the scanner picked up is
-	// stripped here.
 	document.paths = Object.fromEntries(
 		Object.entries(document.paths).filter(([path]) => path.startsWith('/v1/')),
 	)
 
-	SwaggerModule.setup('docs', app, document)
+	// Scalar's UI; the raw document stays machine-readable at `/docs-json`
+	// (an adapter-level route — `SwaggerModule.setup` is gone with the UI).
+	app.use('/docs', apiReference({ pageTitle: 'ArvanCloud Capacity Allocation API', content: document }))
+	app.getHttpAdapter().get('/docs-json', (
+		_req: unknown,
+		res: { json: (body: unknown) => unknown },
+	): unknown => res.json(document))
 
 	return document
 }
@@ -58,25 +56,31 @@ async function bootstrap(): Promise<void> {
 	const app = await NestFactory.create(AppModule)
 	app.enableShutdownHooks()
 	configureApp(app)
-	configureSwagger(app)
+	configureOpenApi(app)
 
-	const config = app.get(ConfigService)
-	const port = config.get<number>('app.port') ?? 3000
+	const configService = app.get(ConfigService)
+	const loggerService = app.get(LoggerService)
+	const port = configService.get<number>('app.port') ?? 3000
 
-	await app.listen(port)
-	Logger.log(`Listening on http://127.0.0.1:${String(port)}`, 'Bootstrap')
+	try {
+		await app.listen(port)
+		loggerService.log(`Listening on http://127.0.0.1:${String(port)}`, 'Bootstrap')
+	}
+	catch (error: unknown) {
+		// Container is up here: the structured logger carries the failure.
+		loggerService.error('Application failed to start', 'Bootstrap', {
+			error: error instanceof Error ? error.stack : String(error),
+		})
+		throw error
+	}
 }
 
-// The guard keeps importing `main.ts` (the OpenAPI spec does, for
-// `configureSwagger`) from booting a server: false under vitest, true for
-// `node dist/main.js`.
+// The guard keeps importing `main.ts` (the e2e specs do, for `configureOpenApi`)
+// from booting a server: false under vitest, true for `node dist/src/main.js`.
+// The container may not exist (NestFactory.create itself failed) — hence stderr.
 if (require.main === module) {
 	void bootstrap().catch((error: unknown) => {
-		Logger.error(
-			'Application failed to start',
-			error instanceof Error ? error.stack : String(error),
-			'Bootstrap',
-		)
+		process.stderr.write(`Application failed to start: ${error instanceof Error ? error.stack : String(error)}\n`)
 		process.exitCode = 1
 	})
 }

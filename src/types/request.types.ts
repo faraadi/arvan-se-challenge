@@ -9,11 +9,7 @@ export interface RequestCustomer {
 	name?: string
 }
 
-/**
- * Express `Request` extended with the request-scoped correlation id and the
- * resolved customer. `requestId` is set by the request-log middleware;
- * `customer` by the auth guard (undefined before Phase 3 wiring).
- */
+/** * Express `Request` extended with the request-scoped correlation id and the */
 export interface AuthenticatedRequest extends Request {
 	requestId?: string
 	customer?: RequestCustomer

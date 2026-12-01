@@ -6,32 +6,32 @@ import { Expose, Transform, Type } from 'class-transformer'
  */
 export class CapacityResourceResponseDto {
 	@Expose()
-	resourceId!: string
+	resourceId: string
 
 	@Expose()
-	code!: string
+	code: string
 
 	@Expose()
-	name!: string
+	name: string
 
 	@Expose()
-	baseUnit!: string
-
-	@Expose()
-	@Transform(({ value }) => Number(value))
-	total!: number
+	baseUnit: string
 
 	@Expose()
 	@Transform(({ value }) => Number(value))
-	reserved!: number
+	total: number
 
 	@Expose()
 	@Transform(({ value }) => Number(value))
-	allocated!: number
+	reserved: number
 
 	@Expose()
 	@Transform(({ value }) => Number(value))
-	available!: number
+	allocated: number
+
+	@Expose()
+	@Transform(({ value }) => Number(value))
+	available: number
 }
 
 /**
@@ -40,17 +40,17 @@ export class CapacityResourceResponseDto {
  */
 export class CapacityProductResponseDto {
 	@Expose()
-	productId!: string
+	productId: string
 
 	@Expose()
-	sku!: string
+	sku: string
 
 	@Expose()
-	name!: string
+	name: string
 
 	@Expose()
 	@Transform(({ value }) => Number(value))
-	maxOrderableUnits!: number
+	maxOrderableUnits: number
 }
 
 /**
@@ -61,9 +61,9 @@ export class CapacityResponseDto {
 	/** `@Type` makes class-transformer recurse into the nested views. */
 	@Expose()
 	@Type(() => CapacityResourceResponseDto)
-	resources!: CapacityResourceResponseDto[]
+	resources: CapacityResourceResponseDto[]
 
 	@Expose()
 	@Type(() => CapacityProductResponseDto)
-	products!: CapacityProductResponseDto[]
+	products: CapacityProductResponseDto[]
 }

@@ -42,11 +42,8 @@ function assertInvariants(row: CapacityCounters | null): void {
 }
 
 /**
- * The `capacity` table's only data-access point. Writes follow
- * increment-then-verify (ADR 0014): an unconditional ORM increment takes the
- * row lock, the CHECK constraint rejects over-allocation, and a read-back
- * asserts the stored invariant. Prisma errors are deliberately not caught or
- * translated — a `23514` constraint violation must reach the orchestrator.
+ * * The `capacity` table's only data-access point. Writes follow
+ * * increment-then-verify (ADR 0014): an unconditional ORM increment takes the
  */
 @Injectable()
 export class CapacityRepository {

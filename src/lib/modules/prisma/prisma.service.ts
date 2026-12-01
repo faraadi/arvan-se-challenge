@@ -1,14 +1,14 @@
 import { PrismaClient } from '@prisma/client'
-import { Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common'
+import { Injectable, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common'
 
-/**
- * The application's Prisma client. Connection is attempted on module init; a
- * failure is logged but not rethrown so liveness stays up — `/readyz` owns the
- * database verdict (plan 003 ledger ruling).
- */
+import { LoggerService } from '@/lib/modules/logger/logger.service'
+
+/** * The application's Prisma client. Connection is attempted on module init; a */
 @Injectable()
 export class PrismaService extends PrismaClient implements OnModuleInit, OnModuleDestroy {
-	private readonly logger = new Logger(PrismaService.name)
+	constructor(private readonly logger: LoggerService) {
+		super()
+	}
 
 	async onModuleInit(): Promise<void> {
 		try {

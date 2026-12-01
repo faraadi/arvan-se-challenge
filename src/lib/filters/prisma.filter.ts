@@ -3,31 +3,20 @@ import { I18nService } from 'nestjs-i18n'
 import { ArgumentsHost, Catch, type ExceptionFilter } from '@nestjs/common'
 
 import { errorEnvelope } from '@/lib/utils/envelope'
-import { AppLogger } from '@/lib/modules/logger/logger.service'
+import { LoggerService } from '@/lib/modules/logger/logger.service'
 import { ERROR_CODES, type ErrorCode } from '@/lib/utils/error-codes'
 
 import type { Request, Response } from 'express'
 
-/**
- * Handles known Prisma request errors: P2002 on the `(customerId,
- * idempotencyKey)` unique index → 409 `IDEMPOTENCY_CONFLICT`; every other
- * Prisma error → 500 `INTERNAL_ERROR` with the generic localized message.
- * Prisma code/meta/stack stay in the log, never on the wire.
- */
+/** * Handles known Prisma request errors: P2002 on the `(customerId, */
 @Catch(Prisma.PrismaClientKnownRequestError)
 export class PrismaFilter implements ExceptionFilter {
 	constructor(
-		private readonly logger: AppLogger,
+		private readonly logger: LoggerService,
 		private readonly i18n: I18nService,
 	) {}
 
-	/**
-	 * True when a P2002 target names both columns of the idempotency unique
-	 * index. Prisma reports the target either as a field array (camelCase
-	 * model fields or snake_case column names) or as the constraint name — the
-	 * real index is `requests_customer_id_idempotency_key_key` (init
-	 * migration), so both naming forms must match.
-	 */
+	/** * True when a P2002 target names both columns of the idempotency unique */
 	private isIdempotencyTarget(target: unknown): boolean {
 		if (Array.isArray(target)) {
 			return (target.includes('customerId') && target.includes('idempotencyKey'))
@@ -72,10 +61,10 @@ export class PrismaFilter implements ExceptionFilter {
 			metadata.prismaMeta = exception.meta
 			metadata.stack = exception.stack
 
-			this.logger.error('HTTP request failed', 'PrismaFilter', metadata)
+			this.logger.error('HTTP request failed', PrismaFilter.name, metadata)
 		}
 		else {
-			this.logger.warn('HTTP request rejected', 'PrismaFilter', metadata)
+			this.logger.warn('HTTP request rejected', PrismaFilter.name, metadata)
 		}
 
 		response.status(status).json(errorEnvelope(code, message))

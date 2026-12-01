@@ -2,12 +2,7 @@ import { AppException } from '@/lib/utils/app.exception'
 
 import type { CursorPayload } from '@/types/cursor.types'
 
-/**
- * Opaque keyset cursor for `GET /v1/requests` (docs/design/api.md). The
- * payload is `<createdAt ISO>,<id>` encoded as base64url so it is safe in a
- * query string. Decoding is strict: malformed input, a non-canonical
- * timestamp, or an empty id raises `INVALID_QUERY` instead of crashing.
- */
+/** * Opaque keyset cursor for `GET /v1/requests` (docs/design/api.md). The */
 export function encodeCursor(payload: CursorPayload): string {
 	const raw = `${payload.createdAt.toISOString()},${payload.id}`
 
@@ -15,11 +10,7 @@ export function encodeCursor(payload: CursorPayload): string {
 }
 
 export function decodeCursor(raw: string): CursorPayload {
-	// `Buffer.from(..., 'base64url')` is permissive: it ignores invalid
-	// characters and non-canonical trailing bits. A malformed client cursor
-	// could therefore decode to a different (possibly valid) anchor. Require
-	// the canonical, unpadded base64url alphabet and a byte-for-byte
-	// re-encoding before trusting the payload.
+	/** `Buffer.from(..., 'base64url')` is permissive: it ignores invalid */
 	if (!/^[A-Za-z0-9_-]+$/.test(raw)) {
 		throw new AppException('INVALID_QUERY')
 	}

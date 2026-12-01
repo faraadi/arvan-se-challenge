@@ -11,22 +11,16 @@ import {
 	type ThrottlerSkipIfFunction,
 } from '@nestjs/throttler'
 
-import { extractBearerToken } from '@/lib/guards/auth.guard'
+import { extractBearerToken } from '@/lib/guards/auth.utils'
 import { PrismaModule } from '@/lib/modules/prisma/prisma.module'
 import { MetricsModule } from '@/lib/modules/metrics/metrics.module'
 import { OpsController } from '@/app/ops/controllers/ops.controller'
 import { OpsThrottlerGuard } from '@/app/ops/guards/ops-throttler.guard'
+import { THROTTLE_BUCKET } from '@/app/ops/decorators/throttle-bucket.decorator'
 
-import type { ThrottlingConfig } from '@/configs/throttling.config'
-
-const THROTTLER_LIMIT = 'THROTTLER:LIMIT'
 const THROTTLE_TTL_MS = 60_000
 
-/**
- * In-memory bucket key for a request: the SHA-256 of the presented Bearer
- * token, or `req.ip` when no token is present. The raw token is never stored
- * or logged — only its hash reaches the throttler storage.
- */
+/** * In-memory bucket key for a request: the SHA-256 of the presented Bearer */
 const getTracker: ThrottlerGetTrackerFunction = (req): string => {
 	const { headers, ip } = req as {
 		headers?: Record<string, unknown>
@@ -44,43 +38,34 @@ const getTracker: ThrottlerGetTrackerFunction = (req): string => {
 	return typeof ip === 'string' ? ip : 'unknown'
 }
 
-/**
- * Throttler v6 stores each named bucket's limit at `THROTTLER:LIMIT<name>` on
- * the handler or controller (`@Throttle({ <name>: … })`). A named bucket is
- * skipped unless that metadata is present — otherwise the 30/min submit bucket
- * (and the 120/min capacity view) would apply to every route and break plan
- * 007's end-to-end journey.
- */
+/** * Throttler v6 stores each named bucket's limit at `THROTTLER:LIMIT<name>` on */
 function skipUnlessDeclared(name: string): ThrottlerSkipIfFunction {
 	return (context: ExecutionContext): boolean => {
-		const key = THROTTLER_LIMIT + name
-		const declared = Reflect.getMetadata(key, context.getHandler()) !== undefined
-			|| Reflect.getMetadata(key, context.getClass()) !== undefined
-
-		return !declared
+		// The route's `@ThrottleBucket(name)` marker is the only declaration;
+		// the limit lives in this module's bucket options.
+		return Reflect.getMetadata(THROTTLE_BUCKET, context.getHandler()) !== name
+			&& Reflect.getMetadata(THROTTLE_BUCKET, context.getClass()) !== name
 	}
 }
 
-function buildThrottlerOptions(config: ConfigService): ThrottlerModuleOptions {
-	const throttling = config.getOrThrow<ThrottlingConfig>('throttling')
-
+function buildThrottlerOptions(configService: ConfigService): ThrottlerModuleOptions {
 	return [
 		{
 			name: 'default',
-			limit: throttling.globalPerMin,
+			limit: configService.getOrThrow<number>('throttling.globalPerMin'),
 			ttl: THROTTLE_TTL_MS,
 			getTracker,
 		},
 		{
 			name: 'submit',
-			limit: throttling.submitPerMin,
+			limit: configService.getOrThrow<number>('throttling.submitPerMin'),
 			ttl: THROTTLE_TTL_MS,
 			skipIf: skipUnlessDeclared('submit'),
 			getTracker,
 		},
 		{
 			name: 'capacityView',
-			limit: throttling.capacityViewPerMin,
+			limit: configService.getOrThrow<number>('throttling.capacityViewPerMin'),
 			ttl: THROTTLE_TTL_MS,
 			skipIf: skipUnlessDeclared('capacityView'),
 			getTracker,
@@ -88,12 +73,7 @@ function buildThrottlerOptions(config: ConfigService): ThrottlerModuleOptions {
 	]
 }
 
-/**
- * Ops surface: liveness, readiness, and Prometheus metrics, plus the global
- * throttler. The guard is registered here (not globally in lib) and applies
- * the `default` bucket everywhere; the `submit` and `capacityView` buckets are
- * inert until plan 007 tags their routes with `@Throttle`.
- */
+/** * Ops surface: liveness, readiness, and Prometheus metrics, plus the global */
 @Module({
 	imports: [
 		PrismaModule,

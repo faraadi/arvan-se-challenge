@@ -2,18 +2,17 @@ import { Test } from '@nestjs/testing'
 import { ConfigService } from '@nestjs/config'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { AppLogger } from '@/lib/modules/logger/logger.service'
+import { LoggerService } from '@/lib/modules/logger/logger.service'
 import { PrismaService } from '@/lib/modules/prisma/prisma.service'
 import { MetricsService } from '@/lib/modules/metrics/metrics.service'
 import { RequestsService } from '@/app/requests/providers/requests.service'
 import { ExpiryWorkerService } from '@/app/expiry-worker/providers/expiry-worker.service'
 
 import type { Mock } from 'vitest'
-import type { ReservationsConfig } from '@/configs/reservations.config'
 
 const NOW = new Date('2026-01-01T00:00:00.000Z')
 
-const RESERVATIONS: ReservationsConfig = {
+const RESERVATIONS = {
 	defaultTtlSeconds: 900,
 	sweepLeaseMs: 60_000,
 }
@@ -46,14 +45,14 @@ interface MetricsServiceMock {
 	markSweepRun: Mock<(timestamp?: number) => void>
 }
 
-interface AppLoggerMock {
+interface LoggerServiceMock {
 	info: Mock<(message: string, context: string, metadata?: Record<string, unknown>) => void>
 	warn: Mock<(message: string, context: string, metadata?: Record<string, unknown>) => void>
 	error: Mock<(message: string, context: string, metadata?: Record<string, unknown>) => void>
 }
 
 interface ConfigServiceMock {
-	getOrThrow: Mock<(key: string) => ReservationsConfig>
+	getOrThrow: Mock<(key: string) => unknown>
 }
 
 interface ServiceFixture {
@@ -61,7 +60,7 @@ interface ServiceFixture {
 	prisma: PrismaMock
 	requests: RequestsServiceMock
 	metrics: MetricsServiceMock
-	logger: AppLoggerMock
+	logger: LoggerServiceMock
 	config: ConfigServiceMock
 }
 
@@ -77,8 +76,16 @@ async function createFixture(): Promise<ServiceFixture> {
 		recordSweepNoop: vi.fn(),
 		markSweepRun: vi.fn(),
 	}
-	const logger: AppLoggerMock = { info: vi.fn(), warn: vi.fn(), error: vi.fn() }
-	const config: ConfigServiceMock = { getOrThrow: vi.fn(() => RESERVATIONS) }
+	const logger: LoggerServiceMock = { info: vi.fn(), warn: vi.fn(), error: vi.fn() }
+	const config: ConfigServiceMock = {
+		getOrThrow: vi.fn((key: string) => {
+			if (key === 'reservations.sweepLeaseMs') {
+				return RESERVATIONS.sweepLeaseMs
+			}
+
+			throw new Error(`unexpected config key: ${key}`)
+		}),
+	}
 
 	prisma.workerLock.updateMany.mockResolvedValue({ count: 1 })
 	prisma.request.findFirst.mockResolvedValue(null)
@@ -89,7 +96,7 @@ async function createFixture(): Promise<ServiceFixture> {
 			{ provide: PrismaService, useValue: prisma },
 			{ provide: RequestsService, useValue: requests },
 			{ provide: MetricsService, useValue: metrics },
-			{ provide: AppLogger, useValue: logger },
+			{ provide: LoggerService, useValue: logger },
 			{ provide: ConfigService, useValue: config },
 		],
 	}).compile()
@@ -238,7 +245,7 @@ describe('ExpiryWorkerService', () => {
 			expect(fixture.metrics.markSweepRun).toHaveBeenCalledOnce()
 			expect(fixture.logger.warn).toHaveBeenCalledWith(
 				expect.stringContaining('lease release failed'),
-				'ExpiryWorker',
+				ExpiryWorkerService.name,
 				expect.objectContaining({ error: 'lock down' }),
 			)
 			expect(fixture.logger.error).not.toHaveBeenCalled()
@@ -261,7 +268,7 @@ describe('ExpiryWorkerService', () => {
 			expect(fixture.metrics.markSweepRun).not.toHaveBeenCalled()
 			expect(fixture.logger.error).toHaveBeenCalledWith(
 				expect.any(String),
-				'ExpiryWorker',
+				ExpiryWorkerService.name,
 				expect.objectContaining({ expired: 1, requestId: 'request-2' }),
 			)
 		})
@@ -278,7 +285,7 @@ describe('ExpiryWorkerService', () => {
 
 			expect(fixture.logger.error).toHaveBeenCalledWith(
 				'Expiry sweep cycle failed',
-				'ExpiryWorker',
+				ExpiryWorkerService.name,
 				expect.objectContaining({ error: 'database down' }),
 			)
 		})

@@ -5,20 +5,20 @@ import { encodeCursor } from '@/lib/utils/cursor'
 import { serialize } from '@/lib/utils/serialize'
 import { AppException } from '@/lib/utils/app.exception'
 import { CUSTOMER_RESOLVER } from '@/lib/guards/auth.guard'
-import { throttlingConfig } from '@/configs/throttling.config'
 import { MetricsService } from '@/lib/modules/metrics/metrics.service'
 import { CreateRequestDto } from '@/app/requests/dto/create-request.dto'
 import { RequestsService } from '@/app/requests/providers/requests.service'
 import { PaginateRequestDto } from '@/app/requests/dto/paginate-request.dto'
 import { RequestResponseDto } from '@/app/requests/dto/request-response.dto'
 import { EnvelopeValidationPipe } from '@/lib/pipes/envelope-validation.pipe'
+import { THROTTLE_BUCKET } from '@/app/ops/decorators/throttle-bucket.decorator'
 import { RequestsController } from '@/app/requests/controllers/requests.controller'
 import { RequestEventResponseDto } from '@/app/requests/dto/request-event-response.dto'
 
 import type { Mock } from 'vitest'
 import type { Response } from 'express'
 import type { ArgumentMetadata } from '@nestjs/common'
-import type { CustomerIdentity } from '@/lib/guards/auth.guard'
+import type { CustomerIdentity } from '@/lib/guards/types/auth.types'
 import type {
 	RequestEventView,
 	RequestFilters,
@@ -43,7 +43,6 @@ interface RequestsServiceMock {
 }
 
 /** Same key the ops module's `skipUnlessDeclared` reads — contract by metadata. */
-const THROTTLER_LIMIT = 'THROTTLER:LIMIT'
 
 const CUSTOMER: CustomerIdentity = { id: 'customer-alice' }
 
@@ -557,23 +556,18 @@ describe('RequestsController — get, events, confirm, cancel', () => {
 })
 
 describe('RequestsController — throttler buckets', () => {
-	it('declares the submit bucket from the shared config on the three POST routes', () => {
-		// The decorator evaluates `throttlingConfig()` at import — the limit
-		// must come from the config, never hardcoded, or `skipUnlessDeclared`
-		// in the ops module would gate the route on a different number. On a
-		// method the decorator stores the metadata on the handler function
-		// itself — the same object `context.getHandler()` yields.
+	it('declares the submit bucket on the three POST routes', () => {
+		// The route carries only the marker; the limit lives in the throttler
+		// module's ConfigService-driven options. On a method the decorator
+		// stores the metadata on the handler function itself — the same object
+		// `context.getHandler()` yields.
 		for (const method of ['submit', 'confirm', 'cancel'] as const) {
 			// `Reflect.get` instead of a direct `prototype[method]` member access:
 			// the metadata lives on the handler function object itself, and the
 			// indirection keeps the unbound-method rule out of test code.
 			const handler: object = Reflect.get(RequestsController.prototype, method)
-			const limit: unknown = Reflect.getMetadata(
-				`${THROTTLER_LIMIT}submit`,
-				handler,
-			)
 
-			expect(limit).toBe(throttlingConfig().submitPerMin)
+			expect(Reflect.getMetadata(THROTTLE_BUCKET, handler)).toBe('submit')
 		}
 	})
 })

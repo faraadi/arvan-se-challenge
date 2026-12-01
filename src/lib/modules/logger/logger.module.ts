@@ -1,24 +1,22 @@
+import { ConfigService } from '@nestjs/config'
 import { Global, Module } from '@nestjs/common'
 
-import { loggingConfig } from '@/configs/logging.config'
-import { AppLogger } from '@/lib/modules/logger/logger.service'
+import { LoggerService } from '@/lib/modules/logger/logger.service'
 
 @Global()
 @Module({
 	providers: [
 		{
-			provide: AppLogger,
-			useFactory: (): AppLogger => {
-				const config = loggingConfig()
-
-				return new AppLogger({
-					level: config.level,
-					dir: config.dir,
-					retentionDays: config.retentionDays,
-				})
-			},
+			provide: LoggerService,
+			useFactory: (configService: ConfigService): LoggerService =>
+				new LoggerService({
+					level: configService.getOrThrow<string>('logging.level'),
+					dir: configService.get<string>('logging.dir') ?? 'logs',
+					retentionDays: configService.get<number>('logging.retentionDays') ?? 14,
+				}),
+			inject: [ConfigService],
 		},
 	],
-	exports: [AppLogger],
+	exports: [LoggerService],
 })
 export class LoggerModule {}

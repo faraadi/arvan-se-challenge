@@ -4,7 +4,7 @@ import { EventEmitter } from 'node:events'
 import { Test } from '@nestjs/testing'
 import { describe, expect, it, vi } from 'vitest'
 
-import { AppLogger } from '@/lib/modules/logger/logger.service'
+import { LoggerService } from '@/lib/modules/logger/logger.service'
 import { MetricsService } from '@/lib/modules/metrics/metrics.service'
 import { RequestLogMiddleware } from '@/lib/middlewares/request-log.middleware'
 
@@ -81,7 +81,8 @@ async function createMiddleware(): Promise<{
 	metrics: MetricsService
 }> {
 	const { chunks, stream } = createMemoryDestination()
-	const logger = new AppLogger({
+	// eslint-disable-next-line no-restricted-syntax -- unit fixture: a real LoggerService over a memory stream; no DI graph involved
+	const logger = new LoggerService({
 		level: 'info',
 		dir: 'logs',
 		retentionDays: 14,
@@ -90,7 +91,7 @@ async function createMiddleware(): Promise<{
 
 	const moduleRef = await Test.createTestingModule({
 		providers: [
-			{ provide: AppLogger, useValue: logger },
+			{ provide: LoggerService, useValue: logger },
 			MetricsService,
 			RequestLogMiddleware,
 		],

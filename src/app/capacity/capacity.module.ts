@@ -5,11 +5,7 @@ import { CapacityService } from '@/app/capacity/providers/capacity.service'
 import { CapacityRepository } from '@/app/capacity/providers/capacity.repository'
 import { CapacityController } from '@/app/capacity/controllers/capacity.controller'
 
-/**
- * Owns the `capacity` table. Consumers (submit, confirm, cancel, expiry) use
- * `CapacityService` on their own transaction; catalog lookups go through the
- * catalog module's public services only.
- */
+/** * Owns the `capacity` table. Consumers (submit, confirm, cancel, expiry) use */
 @Module({
 	controllers: [CapacityController],
 	imports: [CatalogModule],

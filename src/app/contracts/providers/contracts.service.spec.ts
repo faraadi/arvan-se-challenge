@@ -12,7 +12,7 @@ import { ContractsRepository } from '@/app/contracts/providers/contracts.reposit
 
 import type { Mock } from 'vitest'
 import type { Prisma } from '@prisma/client'
-import type { CustomerIdentity, CustomerResolver } from '@/lib/guards/auth.guard'
+import type { CustomerIdentity, CustomerResolver } from '@/lib/guards/types/auth.types'
 import type { ContractRow, ContractUsage } from '@/app/contracts/types/contracts.types'
 
 interface ContractsRepositoryMock {

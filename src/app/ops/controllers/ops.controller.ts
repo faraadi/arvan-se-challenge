@@ -14,13 +14,8 @@ interface ReadinessResponse {
 }
 
 /**
- * Ops endpoints. Liveness (`/healthz`) and readiness (`/readyz`, a `SELECT 1`
- * round-trip against Postgres) live at the root, outside `/v1/` (ADR 0016);
- * the global envelope interceptor wraps their returns. `/readyz` is the load
- * balancer's verdict: when the database is unreachable it throws a 5xx and the
- * exception filter maps it to the error envelope. `/metrics` is raw Prometheus
- * text — it cannot carry the JSON envelope — so it is marked `@RawResponse()`
- * and the content type is pinned to the Prometheus text format.
+ * * Ops endpoints. Liveness (`/healthz`) and readiness (`/readyz`, a `SELECT 1`
+ * * round-trip against Postgres) live at the root, outside `/v1/` (ADR 0016);
  */
 @Controller()
 export class OpsController {

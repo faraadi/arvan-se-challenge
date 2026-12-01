@@ -1,5 +1,7 @@
 import type { CursorPayload } from '@/types/cursor.types'
 import type { RequestActor, RequestStatus } from '@prisma/client'
+import type { RegionView } from '@/app/catalog/regions/types/region.types'
+import type { ProductView } from '@/app/catalog/products/types/product.types'
 
 export interface SubmitInput {
 	productSku: string
@@ -95,11 +97,8 @@ export interface CreateReservedInput {
 }
 
 /**
- * One status-preconditioned transition out of Reserved. `requireExpired` adds
- * the `expiry <= now` guard (Expiry); `customerId` scopes the guard and is
- * omitted for the System-driven expiry. `now` is the instance's reference
- * instant: the comparison runs in SQL, but the clock is application-supplied
- * by owner decision (ADR 0022) because application access is ORM-only.
+ * * One status-preconditioned transition out of Reserved. `requireExpired` adds
+ * * by owner decision (ADR 0022) because application access is ORM-only.
  */
 export interface TransitionInput {
 	id: string
@@ -125,4 +124,14 @@ export interface ListRequestsParams {
 	customerId: string
 	filters: RequestFilters
 	pagination: RequestListPagination
+}
+
+/** Everything one submit attempt needs after the catalog lookups. */
+export interface SubmitContext {
+	customerId: string
+	input: SubmitInput
+	product: ProductView
+	region: RegionView
+	hash: string
+	ttlSeconds: number
 }

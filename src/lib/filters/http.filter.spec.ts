@@ -24,7 +24,7 @@ import fa from '@/i18n/locales/fa/error.json'
 import { HttpFilter } from '@/lib/filters/http.filter'
 import { AppException } from '@/lib/utils/app.exception'
 import { HttpModule } from '@/lib/modules/http/http.module'
-import { AppLogger } from '@/lib/modules/logger/logger.service'
+import { LoggerService } from '@/lib/modules/logger/logger.service'
 
 import type { Server } from 'node:http'
 import type { I18nOptions } from 'nestjs-i18n'
@@ -57,8 +57,9 @@ function createMemoryDestination(): { chunks: string[], stream: Writable } {
 	return { chunks, stream }
 }
 
-function createLogger(chunks: string[], stream: Writable): AppLogger {
-	return new AppLogger({
+function createLogger(chunks: string[], stream: Writable): LoggerService {
+	// eslint-disable-next-line no-restricted-syntax -- unit fixture: a real LoggerService over a memory stream; no DI graph involved
+	return new LoggerService({
 		level: 'info',
 		dir: 'logs',
 		retentionDays: 14,
@@ -71,7 +72,7 @@ async function createFilter(): Promise<{ filter: HttpFilter, chunks: string[] }>
 	const moduleRef = await Test.createTestingModule({
 		imports: [I18nModule.forRoot(i18nOptions())],
 		providers: [
-			{ provide: AppLogger, useValue: createLogger(chunks, stream) },
+			{ provide: LoggerService, useValue: createLogger(chunks, stream) },
 			HttpFilter,
 		],
 	}).compile()
@@ -339,7 +340,7 @@ describe('HttpModule filter specificity (integration)', () => {
 			imports: [HttpModule, I18nModule.forRoot(i18nOptions())],
 			controllers: [ProbeController],
 		})
-			.overrideProvider(AppLogger)
+			.overrideProvider(LoggerService)
 			.useValue(createLogger(destination.chunks, destination.stream))
 			.compile()
 
