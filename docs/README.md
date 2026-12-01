@@ -21,7 +21,7 @@ Reference documentation for the capacity allocation backend (Arvan Cloud SE chal
 15. [`testing/strategy.md`](testing/strategy.md) — Vitest layers, race matrix, recovery suite, coverage thresholds
 16. [`design/observability.md`](design/observability.md) — the ops toolbox, rotating JSON logs, health, metrics, rate limiting
 17. [`design/project-setup.md`](design/project-setup.md) — Node/pnpm, style, migrations & seed, Docker, CI, editor setup
-18. Scaling — `design/` — pending the deep-dive discussion (project owner)
+18. [`design/scaling.md`](design/scaling.md) — growth stages with triggers, the quota model after the region split, numbers
 13. Testing strategy — `testing/`
 14. Decision records — `decisions/`, created as decisions are approved
 
@@ -30,8 +30,8 @@ Reference documentation for the capacity allocation backend (Arvan Cloud SE chal
 | Path | Purpose | Status |
 |---|---|---|
 | `domain/` | Business terminology, entities, rules, lifecycle, invariants | Glossary, entities, resource model, product & contract model, invariants, lifecycle, allocation, failure & recovery added — Phase 2 complete |
-| `design/` | Architecture, allocation/concurrency, reliability, observability, scaling | [Allocation algorithm](design/allocation-algorithm.md), [concurrency](design/concurrency.md), [database schema](design/database-schema.md), [modules](design/modules.md), [API](design/api.md), [observability](design/observability.md), [project setup](design/project-setup.md) added — scaling pending the deep-dive discussion |
-| `decisions/` | Architecture Decision Records (ADRs) | [0001](decisions/0001-bundle-based-products-resource-level-capacity.md)–[0021](decisions/0021-response-dtos-serialization-boundary.md) — catalog & capacity model, single-product requests, no Service entity, inbound-only integration, millicore CPU & stored snapshot, quota contract semantics, single-transaction lifecycle, expiry time rules, persisted rejection outcomes, confirmation ownership & immutability, charging extension, first-come-first-served allocation, concurrency protocol, ORM-only increment-then-verify, API conventions, observability contract, tooling & style, schema conventions, idempotency retention, file & folder naming, serialization boundary — all Accepted |
+| `design/` | Architecture, allocation/concurrency, reliability, observability, scaling | [Allocation algorithm](design/allocation-algorithm.md), [concurrency](design/concurrency.md), [database schema](design/database-schema.md), [modules](design/modules.md), [API](design/api.md), [observability](design/observability.md), [project setup](design/project-setup.md), [scaling](design/scaling.md) added — design docs complete |
+| `decisions/` | Architecture Decision Records (ADRs) | [0001](decisions/0001-bundle-based-products-resource-level-capacity.md)–[0022](decisions/0022-expiry-reference-instant-application-clock.md) — catalog & capacity model, single-product requests, no Service entity, inbound-only integration, millicore CPU & stored snapshot, quota contract semantics, single-transaction lifecycle, expiry time rules, persisted rejection outcomes, confirmation ownership & immutability, charging extension, first-come-first-served allocation, concurrency protocol, ORM-only increment-then-verify, API conventions, observability contract, tooling & style, schema conventions, idempotency retention, file & folder naming, serialization boundary, expiry reference instant — all Accepted; [0023](decisions/0023-global-validation-boundary.md) — global validation boundary & lib `pipes/` — **Proposed** |
 | `testing/` | Test strategy and critical verification scenarios | [Strategy](testing/strategy.md) added — Vitest, race matrix, disciplines |
 
 ## Conventions
