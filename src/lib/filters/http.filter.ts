@@ -8,6 +8,7 @@ import {
 
 import { errorEnvelope } from '@/lib/utils/envelope'
 import { AppException } from '@/lib/utils/app.exception'
+import { resolveLocaleFromHeader } from '@/lib/utils/locale'
 import { LoggerService } from '@/lib/modules/logger/logger.service'
 import { ERROR_CODES, type ErrorCode } from '@/lib/utils/error-codes'
 
@@ -22,7 +23,7 @@ const STATUS_TO_CODE: Record<number, ErrorCode> = {
 	429: ERROR_CODES.RATE_LIMITED,
 }
 
-/** * Handles `AppException` (own code/status/data/meta) and every other */
+/** Handles `AppException` (own code/status/data/meta) and every other `HttpException` via the status map. */
 @Catch(AppException, HttpException)
 export class HttpFilter implements ExceptionFilter {
 	constructor(
@@ -39,8 +40,7 @@ export class HttpFilter implements ExceptionFilter {
 			return
 		}
 
-		const firstTag = request.header('Accept-Language')?.split(',')[0]?.trim().toLowerCase() ?? ''
-		const lang = firstTag.startsWith('fa') ? 'fa' : 'en'
+		const lang = resolveLocaleFromHeader(request.header('Accept-Language'))
 		const status = exception.getStatus()
 		const isApp = exception instanceof AppException
 		const fallbackCode = status >= 400 && status < 500

@@ -4,7 +4,7 @@ import { ERROR_STATUS, type ErrorCode } from '@/lib/utils/error-codes'
 
 import type { AppExceptionOptions } from '@/types/app-exception.types'
 
-/** * A typed domain/boundary/transport error carrying a machine `code`. The HTTP */
+/** A typed domain/boundary/transport error carrying a machine `code`; the exception filter maps it to the envelope. */
 export class AppException extends HttpException {
 	readonly code: ErrorCode
 	readonly data: unknown

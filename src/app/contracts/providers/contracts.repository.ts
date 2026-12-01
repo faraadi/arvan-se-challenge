@@ -22,8 +22,8 @@ function assertQuotaRow(count: number): void {
 }
 
 /**
- * * The read-back is the ceiling's enforcement: the quota row deliberately has no
- * * lowered ceiling (ADR 0006). Only new reservations reach this check.
+ * The read-back is the ceiling's enforcement: an existing reservation stands
+ * even when the ceiling was lowered below it (ADR 0006); only new submits check.
  */
 function assertWithinCeiling(row: ContractRow | null): asserts row is ContractRow {
 	if (row === null) {
@@ -36,8 +36,8 @@ function assertWithinCeiling(row: ContractRow | null): asserts row is ContractRo
 }
 
 /**
- * * The only data-access point for the `customers` and `quotas` tables. Writes
- * * follow increment-then-verify (ADR 0014): the unconditional ORM increment
+ * The only data-access point for the `customers` and `quotas` tables. Writes
+ * follow increment-then-verify (ADR 0014): increment first, verify by read-back.
  */
 @Injectable()
 export class ContractsRepository {

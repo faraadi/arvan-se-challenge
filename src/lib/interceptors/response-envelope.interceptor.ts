@@ -12,7 +12,7 @@ import { RAW_RESPONSE_KEY } from '@/lib/decorators/raw-response.decorator'
 
 import type { Observable } from 'rxjs'
 
-/** * Global interceptor that wraps every controller return into the success */
+/** Global interceptor that wraps every controller return into the success envelope; `@RawResponse` handlers pass through. */
 @Injectable()
 export class ResponseEnvelopeInterceptor implements NestInterceptor {
 	constructor(private readonly reflector: Reflector) {}

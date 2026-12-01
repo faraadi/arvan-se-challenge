@@ -6,7 +6,12 @@ export const TX_OPTIONS = { maxWait: 20_000, timeout: 30_000 }
 /** In-request retry budget for transient database failures (ADR 0013). */
 export const RETRY_ATTEMPTS = 3
 
-/** * Transient failures only: PostgreSQL deadlock/serialization (`40P01`/`40001`), */
+/**
+ * Transient failures only: PostgreSQL deadlock/serialization (`40P01`/`40001`),
+ * Prisma's write conflict (`P2034`), transaction timeout (`P2028`), connection
+ * loss (`P100x`/`P1017`), and pool-acquire timeout (`P2024`). Constraint CHECKs
+ * and `AppException`s are deterministic and never enter this set.
+ */
 export const RETRYABLE_CODES = new Set([
 	'40001',
 	'40P01',
@@ -15,6 +20,7 @@ export const RETRYABLE_CODES = new Set([
 	'P1008',
 	'P1017',
 	'P2024',
+	'P2028',
 	'P2034',
 ])
 
@@ -45,7 +51,7 @@ export const REJECTION_CODES = new Set<ErrorCode>([
 /** `limit` default and ceiling per docs/design/api.md — shared by both modes. */
 export const DEFAULT_LIMIT = 50
 
-/** * Realistic example rows for the OpenAPI annotations, in the seeded shapes: */
+/** Realistic example rows for the OpenAPI annotations, in the seeded shapes. */
 export const RESERVED_EXAMPLE = {
 	id: '7c9e6679-7425-40de-944b-e07fc1f90ae7',
 	status: 'RESERVED',

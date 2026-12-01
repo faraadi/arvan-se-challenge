@@ -3,7 +3,7 @@ import { Counter, Gauge, Histogram, Registry, collectDefaultMetrics } from 'prom
 
 import type { HttpRequestObservation, SweepCycleResult } from '@/lib/modules/metrics/types/metrics.types'
 
-/** * Per-instance Prometheus registry. Metric names are the contract that plans */
+/** Per-instance Prometheus registry. Metric names are the observability contract (ADR 0016, docs/design/observability.md). */
 @Injectable()
 export class MetricsService {
 	private readonly registry = new Registry()
@@ -61,23 +61,15 @@ export class MetricsService {
 		registers: [this.registry],
 	})
 
+	private readonly sweepPoisonTotal = new Counter({
+		name: 'sweep_poison_total',
+		help: 'Expired-candidate releases that failed and were skipped.',
+		registers: [this.registry],
+	})
+
 	private readonly sweepLastRunTimestampSeconds = new Gauge({
 		name: 'sweep_last_run_timestamp_seconds',
 		help: 'Unix timestamp (seconds) of the last completed sweep cycle.',
-		registers: [this.registry],
-	})
-
-	private readonly reconciliationDrift = new Gauge({
-		name: 'reconciliation_drift',
-		help: 'Drift between maintained counters and source rows, labeled by check.',
-		labelNames: ['check'],
-		registers: [this.registry],
-	})
-
-	private readonly dbPoolConnections = new Gauge({
-		name: 'db_pool_connections',
-		help: 'Database pool connections, labeled by state.',
-		labelNames: ['state'],
 		registers: [this.registry],
 	})
 
@@ -120,17 +112,14 @@ export class MetricsService {
 		this.sweepNoopTotal.inc(count)
 	}
 
+	/** A poison candidate: its release failed, it was skipped, the queue moved on. */
+	recordSweepPoison(count = 1): void {
+		this.sweepPoisonTotal.inc(count)
+	}
+
 	/** Record the last sweep run; `timestamp` is epoch seconds (defaults to now). */
 	markSweepRun(timestamp = Math.floor(Date.now() / 1000)): void {
 		this.sweepLastRunTimestampSeconds.set(timestamp)
-	}
-
-	setDrift(check: string, value: number): void {
-		this.reconciliationDrift.set({ check }, value)
-	}
-
-	setDbPoolConnections(state: string, value: number): void {
-		this.dbPoolConnections.set({ state }, value)
 	}
 
 	get contentType(): string {

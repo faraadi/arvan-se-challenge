@@ -1,6 +1,6 @@
 # 0023 — One global validation boundary; lib tree gains `pipes/`
 
-**Status:** Proposed (pending project-owner approval)
+**Status:** Accepted (project owner, 2026-12-02)
 
 **Context:** Plan 007 originally gave some controllers param-level `ValidationPipe`s with custom `exceptionFactory` factories so query failures could surface as `INVALID_QUERY` instead of the default `INVALID_BODY`. Nest pipes run in a fixed order — global first, then controller/route/param-level, each pass feeding the next — so the global pipe always threw first and the param-level factories were unreachable dead code. The visible symptom: structurally malformed query values (e.g. `limit=abc`) surfaced as `INVALID_BODY` even though the contract's boundary codes distinguish the request location. Separately, the global route wildcard in `lib/modules/http/http.module.ts` (`forRoutes('*')`) emitted a `LegacyRouteConverter` warning under Nest 12 / Express 5.
 

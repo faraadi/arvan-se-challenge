@@ -3,11 +3,12 @@ import { ArgumentsHost, Catch, type ExceptionFilter } from '@nestjs/common'
 
 import { errorEnvelope } from '@/lib/utils/envelope'
 import { ERROR_CODES } from '@/lib/utils/error-codes'
+import { resolveLocaleFromHeader } from '@/lib/utils/locale'
 import { LoggerService } from '@/lib/modules/logger/logger.service'
 
 import type { Request, Response } from 'express'
 
-/** * Catch-all for anything the specific filters do not handle: 500 */
+/** Catch-all for anything the specific filters do not handle: 500 with the envelope. */
 @Catch()
 export class BaseFilter implements ExceptionFilter {
 	constructor(
@@ -24,8 +25,7 @@ export class BaseFilter implements ExceptionFilter {
 			return
 		}
 
-		const firstTag = request.header('Accept-Language')?.split(',')[0]?.trim().toLowerCase() ?? ''
-		const lang = firstTag.startsWith('fa') ? 'fa' : 'en'
+		const lang = resolveLocaleFromHeader(request.header('Accept-Language'))
 		const code = ERROR_CODES.INTERNAL_ERROR
 		const message = this.i18n.t(`error.${code}`, { lang })
 

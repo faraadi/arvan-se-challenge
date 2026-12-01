@@ -1,4 +1,4 @@
-/** * Extracts the raw Bearer token from an `Authorization` header value, */
+/** Extracts the raw Bearer token from an `Authorization` header value; `null` when missing, malformed, or empty. */
 export function extractBearerToken(header: string | undefined): string | null {
 	const trimmed = header?.trim()
 

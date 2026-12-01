@@ -2,8 +2,8 @@ import { Injectable, type ExecutionContext } from '@nestjs/common'
 import { ThrottlerGuard, type ThrottlerLimitDetail } from '@nestjs/throttler'
 
 /**
- * * Throttler guard that adds the API's standard `Retry-After` header on 429.
- * * `Retry-After` only for `default`, but docs/design/api.md and ADR 0016 require
+ * Throttler guard adding the API's standard `Retry-After` header on 429:
+ * docs/design/api.md and ADR 0016 require the plain header on every 429.
  */
 @Injectable()
 export class OpsThrottlerGuard extends ThrottlerGuard {

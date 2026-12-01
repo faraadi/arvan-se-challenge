@@ -16,8 +16,8 @@ import type {
 } from '@/app/capacity/types/capacity.types'
 
 /**
- * * Canonical lock order for capacity rows: resource id, then region id, both
- * * overlapping bundles cannot form a deadlock cycle (ADR 0013 lock order).
+ * Canonical lock order for capacity rows: resource id, then region id, both
+ * ascending — overlapping bundles cannot deadlock (ADR 0013 lock order).
  */
 function compareCanonical(a: ReservationItem, b: ReservationItem): number {
 	if (a.resourceId !== b.resourceId) {
@@ -45,7 +45,7 @@ function unitsFor(
 	return available / line.quantityPerUnit
 }
 
-/** * Whole units a product could still order: the floor of the tightest bundle */
+/** Whole units a product could still order: the floor of the tightest bundle line. */
 function maxOrderableUnits(
 	product: ProductView,
 	availableByResource: Map<string, bigint>,
@@ -67,7 +67,7 @@ function maxOrderableUnits(
 	return max
 }
 
-/** * Owns the `capacity` table. All counter writes go through the repository on */
+/** Owns the `capacity` table: counter writes go through the repository on the caller's transaction; the availability view is an advisory read. */
 @Injectable()
 export class CapacityService {
 	constructor(

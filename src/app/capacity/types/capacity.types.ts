@@ -39,7 +39,7 @@ export interface CapacityProductView {
 	maxOrderableUnits: bigint
 }
 
-/** * The advisory availability projection for a region: current capacity rows and */
+/** The advisory availability projection for a region: pool rows and what each offered product could still order. */
 export interface CapacityView {
 	resources: CapacityResourceView[]
 	products: CapacityProductView[]

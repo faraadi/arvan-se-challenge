@@ -25,7 +25,7 @@ import type { MetaResult } from '@/lib/utils/envelope'
 export class ProductsController {
 	constructor(private readonly products: ProductsService) {}
 
-	/** * `GET /v1/products?region={code}` — the region's catalog with sales policy */
+	/** `GET /v1/products?region={code}` — the region's catalog with sales policy and per-unit bundle. */
 	@ApiOperation({
 		summary: 'List the product catalog of a region',
 		description:

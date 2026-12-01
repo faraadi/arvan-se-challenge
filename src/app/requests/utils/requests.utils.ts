@@ -70,7 +70,7 @@ export { messageOf }
 /** A string field off an unknown-shaped thrown value (Prisma error shapes). */
 export { stringField }
 
-/** * Retryable = deadlock, serialization failure, Prisma write conflict, or */
+/** Retryable = deadlock, serialization failure, Prisma write conflict, or connection loss. */
 export function isTransientError(error: unknown): boolean {
 	if (error instanceof AppException) {
 		return false

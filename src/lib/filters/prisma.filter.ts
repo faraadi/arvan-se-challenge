@@ -3,12 +3,13 @@ import { I18nService } from 'nestjs-i18n'
 import { ArgumentsHost, Catch, type ExceptionFilter } from '@nestjs/common'
 
 import { errorEnvelope } from '@/lib/utils/envelope'
+import { resolveLocaleFromHeader } from '@/lib/utils/locale'
 import { LoggerService } from '@/lib/modules/logger/logger.service'
 import { ERROR_CODES, type ErrorCode } from '@/lib/utils/error-codes'
 
 import type { Request, Response } from 'express'
 
-/** * Handles known Prisma request errors: P2002 on the `(customerId, */
+/** Handles known Prisma request errors: P2002 on the `(customerId, idempotency_key)` pair → `IDEMPOTENCY_CONFLICT`. */
 @Catch(Prisma.PrismaClientKnownRequestError)
 export class PrismaFilter implements ExceptionFilter {
 	constructor(
@@ -16,7 +17,7 @@ export class PrismaFilter implements ExceptionFilter {
 		private readonly i18n: I18nService,
 	) {}
 
-	/** * True when a P2002 target names both columns of the idempotency unique */
+	/** True when a P2002 target names both columns of the idempotency unique index. */
 	private isIdempotencyTarget(target: unknown): boolean {
 		if (Array.isArray(target)) {
 			return (target.includes('customerId') && target.includes('idempotencyKey'))
@@ -42,8 +43,7 @@ export class PrismaFilter implements ExceptionFilter {
 			return
 		}
 
-		const firstTag = request.header('Accept-Language')?.split(',')[0]?.trim().toLowerCase() ?? ''
-		const lang = firstTag.startsWith('fa') ? 'fa' : 'en'
+		const lang = resolveLocaleFromHeader(request.header('Accept-Language'))
 		const idempotency = exception.code === 'P2002' && this.isIdempotencyTarget(exception.meta?.target)
 		const status = idempotency ? 409 : 500
 		const code: ErrorCode = idempotency ? ERROR_CODES.IDEMPOTENCY_CONFLICT : ERROR_CODES.INTERNAL_ERROR

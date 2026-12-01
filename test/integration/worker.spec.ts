@@ -481,6 +481,80 @@ describe('lease arbitration', () => {
 		expect(await quotaOf(fixture.customer.id, fixture.product.id))
 			.toEqual({ allocated: 0n, reserved: 0n })
 	}, 30_000)
+
+	it('recreates a deleted lock row and the sweep proceeds (plan 009, C2)', async () => {
+		const fixture = await scenarioFor({ total: 5n, ceiling: 5n })
+		const submitted = await context.requests.submit(
+			fixture.customer.id,
+			submitInput(fixture, 'missing-lock-row'),
+		)
+		const requestId = submitted.request.id
+		await preExpire(requestId)
+
+		await context.prisma.workerLock.delete({ where: { name: SWEEP_LOCK_NAME } })
+		expect(await context.prisma.workerLock.findUnique({ where: { name: SWEEP_LOCK_NAME } }))
+			.toBeNull()
+
+		await expect(context.worker.runCycle()).resolves.toEqual({ result: 'run', expired: 1 })
+
+		// The upsert re-created the row before the CAS; the cycle ran to its
+		// release (which resets the deadline to the epoch).
+		expect(await context.prisma.workerLock.findUnique({ where: { name: SWEEP_LOCK_NAME } }))
+			.not.toBeNull()
+		expect(await storedStatus(requestId)).toBe('EXPIRED')
+		expect(await poolOf(fixture.pool.id)).toEqual({ allocated: 0n, reserved: 0n })
+		expect(await quotaOf(fixture.customer.id, fixture.product.id))
+			.toEqual({ allocated: 0n, reserved: 0n })
+	}, 30_000)
+})
+
+describe('poison row isolation (plan 009, C1)', () => {
+	it('skips a candidate whose quota row was removed and drains the rest of the queue', async () => {
+		// Two independent scenarios: the poison (its contract row will vanish)
+		// and the healthy one (own customer, own quota row, own pool).
+		const poison = await scenarioFor({ total: 10n, ceiling: 10n })
+		const healthy = await scenarioFor({ total: 10n, ceiling: 10n })
+
+		const first = await context.requests.submit(
+			poison.customer.id,
+			submitInput(poison, 'poison-first'),
+		)
+		const second = await context.requests.submit(
+			healthy.customer.id,
+			submitInput(healthy, 'poison-second'),
+		)
+
+		await preExpire(first.request.id)
+		await preExpire(second.request.id)
+
+		// The realistic poison: an operator removes the contract row. Requests
+		// deliberately have no FK to quotas, so the row vanishes under them.
+		await context.prisma.quota.delete({
+			where: { customerId_productId: { customerId: poison.customer.id, productId: poison.product.id } },
+		})
+
+		const before = await context.metrics.getMetrics()
+		const warnSpy = vi.spyOn(context.logger, 'warn')
+
+		await expect(context.worker.runCycle()).resolves.toEqual({ result: 'run', expired: 1 })
+
+		// The healthy candidate expired with its counters returned; the poison
+		// one remains Reserved and will re-fail alone next cycle.
+		expect(await storedStatus(second.request.id)).toBe('EXPIRED')
+		expect(await storedStatus(first.request.id)).toBe('RESERVED')
+		expect(await poolOf(healthy.pool.id)).toEqual({ allocated: 0n, reserved: 0n })
+		expect(await poolOf(poison.pool.id)).toEqual({ allocated: 0n, reserved: 1n })
+		expect(warnSpy.mock.calls.some(([message]) => /skipped a failing candidate/i.test(message))).toBe(true)
+
+		const after = await context.metrics.getMetrics()
+		expect(metricValue(after, 'sweep_poison_total') - metricValue(before, 'sweep_poison_total'))
+			.toBe(1)
+
+		// Drift checks still pass — the counters reflect the real state.
+		const output = reconcile()
+		expect(output).toContain('Reconciliation OK')
+		expect(output).toContain('zero drift')
+	}, 60_000)
 })
 
 describe('confirm versus expiry at the deadline', () => {
@@ -501,9 +575,12 @@ describe('confirm versus expiry at the deadline', () => {
 		const expireOutcome = outcomes[1]!
 
 		const row = await storedRequest(requestId)
-		const confirmed = row.status === 'CONFIRMED'
 
-		expect(confirmed || row.status === 'EXPIRED').toBe(true)
+		// Post-deadline (plan 009, S2): the confirm's lazy expiry runs first and
+		// races the explicit expire call on the SAME guarded transition — the
+		// row settles EXPIRED deterministically; a CONFIRMED outcome is
+		// impossible once the deadline has passed.
+		expect(row.status).toBe('EXPIRED')
 
 		const events = await eventsFor(requestId)
 		expect(events).toHaveLength(2)
@@ -513,24 +590,21 @@ describe('confirm versus expiry at the deadline', () => {
 		expect(terminal).toHaveLength(1)
 		expect(terminal[0]!.toStatus).toBe(row.status)
 
-		// Exactly one side performs the transition; the other is a guarded no-op.
-		expect(expireOutcome).toMatchObject({ status: 'fulfilled', value: !confirmed })
-		expect(confirmOutcome.status).toBe(confirmed ? 'fulfilled' : 'rejected')
+		// Exactly one expiry attempt transitioned the row; the other is a
+		// guarded no-op. Which one won is immaterial — exactly-once is the
+		// invariant the single terminal event pins.
+		expect(expireOutcome).toMatchObject({ status: 'fulfilled' })
+		expect(typeof (expireOutcome as PromiseFulfilledResult<boolean>).value).toBe('boolean')
+		expect(confirmOutcome.status).toBe('rejected')
 
 		const confirmReason = confirmOutcome.status === 'rejected'
 			? reasonView(confirmOutcome.reason)
 			: { code: undefined, status: undefined }
 
-		expect(confirmReason).toEqual(confirmed
-			? { code: undefined, status: undefined }
-			: { code: 'TERMINAL_STATE_CONFLICT', status: 'EXPIRED' })
+		expect(confirmReason).toEqual({ code: 'TERMINAL_STATE_CONFLICT', status: 'EXPIRED' })
 
-		// The winner's counters hold the unit exactly once; the loser holds nothing.
-		const counters = confirmed
-			? { allocated: 1n, reserved: 0n }
-			: { allocated: 0n, reserved: 0n }
-
-		expect(await poolOf(fixture.pool.id)).toEqual(counters)
-		expect(await quotaOf(fixture.customer.id, fixture.product.id)).toEqual(counters)
+		// The expiry released everything; nothing is held in any form.
+		expect(await poolOf(fixture.pool.id)).toEqual({ allocated: 0n, reserved: 0n })
+		expect(await quotaOf(fixture.customer.id, fixture.product.id)).toEqual({ allocated: 0n, reserved: 0n })
 	}, 30_000)
 })

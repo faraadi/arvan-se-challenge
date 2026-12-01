@@ -8,7 +8,7 @@ import { MetricsService } from '@/lib/modules/metrics/metrics.service'
 import type { NextFunction, Response } from 'express'
 import type { AuthenticatedRequest } from '@/types/request.types'
 
-/** * Emits one `http` log line per completed request (method, path, status, */
+/** Emits one `http` log line per completed request: method, path, status, duration, customerId, requestId. */
 @Injectable()
 export class RequestLogMiddleware implements NestMiddleware {
 	constructor(

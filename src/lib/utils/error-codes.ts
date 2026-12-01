@@ -1,6 +1,6 @@
 /**
- * * Canonical machine error codes for the API envelope (`error` field) and the
- * * i18n catalogs. The set and their HTTP mapping follow docs/design/api.md
+ * Canonical machine error codes for the API envelope (`error` field) and the
+ * i18n catalogs; the set and their HTTP mapping follow docs/design/api.md.
  */
 export const ERROR_CODES = {
 	// Domain reason codes — normally persisted on a Rejected request.
@@ -35,7 +35,7 @@ export const ERROR_CODES = {
 
 export type ErrorCode = (typeof ERROR_CODES)[keyof typeof ERROR_CODES]
 
-/** * HTTP status for each code, per docs/design/api.md "Status-code map". */
+/** HTTP status for each code, per docs/design/api.md "Status-code map". */
 export const ERROR_STATUS: Record<ErrorCode, number> = {
 	PRODUCT_INACTIVE: 409,
 	NOT_OFFERED_IN_REGION: 409,

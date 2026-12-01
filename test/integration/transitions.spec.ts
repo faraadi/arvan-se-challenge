@@ -202,6 +202,52 @@ describe('confirm', () => {
 	})
 })
 
+describe('post-deadline actions (plan 009, S2)', () => {
+	/** Direct-create: status RESERVED with a past deadline, no sweep running. */
+	async function insertStaleReserved(scenario: Scenario, key: string): Promise<string> {
+		const request = await submitReserved(scenario, key)
+
+		await context.prisma.request.update({
+			where: { id: request.id },
+			data: { expiry: new Date(Date.now() - 60_000) },
+		})
+
+		return request.id
+	}
+
+	it('expires a deadline-passed reservation before confirm: 409 with EXPIRED in data, counters released', async () => {
+		const scenario = await scenarioFor()
+		const requestId = await insertStaleReserved(scenario, 'key-stale-confirm')
+
+		await expect(context.service.confirm(scenario.customer.id, requestId)).rejects.toMatchObject({
+			code: 'TERMINAL_STATE_CONFLICT',
+			data: { status: 'EXPIRED' },
+		})
+
+		expect(await context.prisma.request.findUniqueOrThrow({
+			where: { id: requestId },
+			select: { status: true },
+		})).toEqual({ status: 'EXPIRED' })
+		await expectNoCapacityHeld(scenario)
+	})
+
+	it('does the same for cancel', async () => {
+		const scenario = await scenarioFor()
+		const requestId = await insertStaleReserved(scenario, 'key-stale-cancel')
+
+		await expect(context.service.cancel(scenario.customer.id, requestId)).rejects.toMatchObject({
+			code: 'TERMINAL_STATE_CONFLICT',
+			data: { status: 'EXPIRED' },
+		})
+
+		expect(await context.prisma.request.findUniqueOrThrow({
+			where: { id: requestId },
+			select: { status: true },
+		})).toEqual({ status: 'EXPIRED' })
+		await expectNoCapacityHeld(scenario)
+	})
+})
+
 describe('cancel', () => {
 	it('returns both counters to zero with one event', async () => {
 		const scenario = await scenarioFor()

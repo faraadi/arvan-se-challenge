@@ -14,8 +14,8 @@ interface ReadinessResponse {
 }
 
 /**
- * * Ops endpoints. Liveness (`/healthz`) and readiness (`/readyz`, a `SELECT 1`
- * * round-trip against Postgres) live at the root, outside `/v1/` (ADR 0016);
+ * Ops endpoints. Liveness (`/healthz`) and readiness (`/readyz` — a `SELECT 1`
+ * round-trip) live at the root, outside `/v1/` (ADR 0016).
  */
 @Controller()
 export class OpsController {

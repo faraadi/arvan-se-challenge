@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { AppException } from '@/lib/utils/app.exception'
 import { TX_OPTIONS } from '@/app/requests/requests.constant'
 import { PrismaService } from '@/lib/modules/prisma/prisma.service'
+import { MetricsService } from '@/lib/modules/metrics/metrics.service'
 import { CapacityService } from '@/app/capacity/providers/capacity.service'
 import { RequestsService } from '@/app/requests/providers/requests.service'
 import { ContractsService } from '@/app/contracts/providers/contracts.service'
@@ -64,6 +65,11 @@ type TransactionCallbackSpy = (callback: (tx: Prisma.TransactionClient) => Promi
 
 interface PrismaMock {
 	$transaction: Mock<TransactionCallbackSpy>
+}
+
+interface MetricsServiceMock {
+	recordTransition: Mock<(type: string) => void>
+	recordIdempotentReplay: Mock<() => void>
 }
 
 interface ProductsServiceMock {
@@ -254,6 +260,10 @@ async function createService(): Promise<ServiceFixture> {
 		releaseContractUsage: vi.fn(),
 	}
 	const prisma: PrismaMock = { $transaction: vi.fn() }
+	const metrics: MetricsServiceMock = {
+		recordTransition: vi.fn(),
+		recordIdempotentReplay: vi.fn(),
+	}
 
 	repository.findById.mockResolvedValue(null)
 	repository.list.mockResolvedValue({
@@ -323,6 +333,7 @@ async function createService(): Promise<ServiceFixture> {
 			{ provide: OfferingsService, useValue: offerings },
 			{ provide: CapacityService, useValue: capacity },
 			{ provide: ContractsService, useValue: contracts },
+			{ provide: MetricsService, useValue: metrics },
 			{
 				provide: ConfigService,
 				useValue: {
@@ -860,7 +871,8 @@ describe('RequestsService', () => {
 			const { service, calls, repository, contracts, capacity, prisma } = await createService()
 			repository.transition.mockImplementation((_tx, input) => {
 				calls.push(`transition:${input.toStatus}`)
-				return Promise.resolve(true)
+				// The lazy-expiry attempt loses on a live row, like the real guard.
+				return Promise.resolve(input.toStatus !== 'EXPIRED')
 			})
 			repository.findById.mockImplementation(() => {
 				calls.push('findById')
@@ -899,14 +911,16 @@ describe('RequestsService', () => {
 
 			expect(calls).toEqual([
 				'transaction',
+				'transition:EXPIRED',
+				'transaction',
 				'transition:CONFIRMED',
 				'findById',
 				'resourcesFor',
 				'commitContractUsage',
 				'commitReservation',
 			])
-			expect(prisma.$transaction).toHaveBeenCalledExactlyOnceWith(expect.any(Function), TX_OPTIONS)
-			const [, transitionInput] = repository.transition.mock.calls[0]!
+			expect(prisma.$transaction).toHaveBeenCalledTimes(2)
+			const [, transitionInput] = repository.transition.mock.calls[1]!
 			expect(transitionInput).toMatchObject({
 				id: 'request-1',
 				customerId: 'customer-1',
@@ -977,7 +991,8 @@ describe('RequestsService', () => {
 			const { service, calls, repository, contracts, capacity } = await createService()
 			repository.transition.mockImplementation((_tx, input) => {
 				calls.push(`transition:${input.toStatus}`)
-				return Promise.resolve(true)
+				// The lazy-expiry attempt loses on a live row, like the real guard.
+				return Promise.resolve(input.toStatus !== 'EXPIRED')
 			})
 			repository.findById.mockImplementation(() => {
 				calls.push('findById')
@@ -1000,6 +1015,8 @@ describe('RequestsService', () => {
 
 			expect(view.status).toBe('CANCELLED')
 			expect(calls).toEqual([
+				'transaction',
+				'transition:EXPIRED',
 				'transaction',
 				'transition:CANCELLED',
 				'findById',

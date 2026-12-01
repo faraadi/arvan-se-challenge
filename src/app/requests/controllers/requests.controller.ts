@@ -55,8 +55,9 @@ import type { CustomerIdentity } from '@/lib/guards/types/auth.types'
 import type { RequestFilters, RequestListPagination } from '@/app/requests/types/requests.types'
 
 /**
- * * `POST /v1/requests` and the request lifecycle (docs/design/api.md). Thin by
- * * never a 403 (ADR 0015).
+ * `POST /v1/requests` and the request lifecycle (docs/design/api.md). Thin by
+ * design; foreign or unknown ids surface as `404 NOT_FOUND`, never a 403
+ * (ADR 0015).
  */
 @UseGuards(AuthGuard)
 @Controller('requests')

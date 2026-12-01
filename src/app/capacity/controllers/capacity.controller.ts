@@ -25,7 +25,7 @@ import { ThrottleBucket } from '@/app/ops/decorators/throttle-bucket.decorator'
 export class CapacityController {
 	constructor(private readonly capacity: CapacityService) {}
 
-	/** * `GET /v1/capacity?region={code}` — the advisory availability view (no locks; */
+	/** `GET /v1/capacity?region={code}` — the advisory availability view; the authoritative check is the submit transaction. */
 	@ApiOperation({
 		summary: 'View the advisory availability of a region',
 		description:

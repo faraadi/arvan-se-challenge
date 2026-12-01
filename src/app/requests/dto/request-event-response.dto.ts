@@ -1,6 +1,6 @@
 import { Expose, Transform } from 'class-transformer'
 
-/** * Wire shape of one row of the append-only event timeline (ADR 0021). The */
+/** Wire shape of one row of the append-only event timeline (ADR 0021). The opening event carries `fromStatus: null`. */
 export class RequestEventResponseDto {
 	@Expose()
 	id: string

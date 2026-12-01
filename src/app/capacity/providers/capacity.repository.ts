@@ -42,8 +42,8 @@ function assertInvariants(row: CapacityCounters | null): void {
 }
 
 /**
- * * The `capacity` table's only data-access point. Writes follow
- * * increment-then-verify (ADR 0014): an unconditional ORM increment takes the
+ * The `capacity` table's only data-access point. Writes follow
+ * increment-then-verify (ADR 0014): increment first, verify by read-back.
  */
 @Injectable()
 export class CapacityRepository {

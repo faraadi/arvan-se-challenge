@@ -18,8 +18,8 @@ export class ProductBundleLineResponseDto {
 }
 
 /**
- * * Wire shape of one product with its sales policy and per-unit bundle
- * * (ADR 0021). Quantities stay `bigint` through the service layer and become
+ * Wire shape of one product with its sales policy and per-unit bundle
+ * (ADR 0021). Quantities become JSON numbers exactly here.
  */
 export class ProductResponseDto {
 	@Expose()

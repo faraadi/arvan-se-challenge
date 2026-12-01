@@ -5,6 +5,7 @@ import { Inject, Injectable } from '@nestjs/common'
 
 import { AppException } from '@/lib/utils/app.exception'
 import { PrismaService } from '@/lib/modules/prisma/prisma.service'
+import { MetricsService } from '@/lib/modules/metrics/metrics.service'
 import { CapacityService } from '@/app/capacity/providers/capacity.service'
 import { ContractsService } from '@/app/contracts/providers/contracts.service'
 import { RegionsService } from '@/app/catalog/regions/providers/regions.service'
@@ -50,55 +51,72 @@ export class RequestsService {
 		@Inject(OfferingsService) private readonly offerings: OfferingsService,
 		@Inject(CapacityService) private readonly capacity: CapacityService,
 		@Inject(ContractsService) private readonly contracts: ContractsService,
+		@Inject(MetricsService) private readonly metrics: MetricsService,
 		@Inject(ConfigService) private readonly configService: ConfigService,
 	) {}
 
-	/** * Reserve a product bundle, persist a justified rejection, or replay the */
+	/** Reserve a product bundle, persist a justified rejection, or replay the stored outcome for the same key. */
 	submit(customerId: string, input: SubmitInput): Promise<SubmitResult> {
 		return withRetry(() => this.submitOnce(customerId, input))
 	}
 
-	/** Reserved → Confirmed for the owning customer, or a terminal conflict. */
-	confirm(customerId: string, id: string): Promise<RequestView> {
-		return this.transitionOrConflict({
-			id,
-			customerId,
-			toStatus: 'CONFIRMED',
-			actor: 'CUSTOMER',
-			requireExpired: false,
-			now: new Date(),
+	/**
+	 * Reserved → Confirmed for the owning customer, or a terminal conflict.
+	 * Lazy expiry runs first (ADR 0022 application clock): a deadline-passed
+	 * reservation is deterministically Expired — counters released — before
+	 * the customer action lands, so the action reads the settled state.
+	 */
+	async confirm(customerId: string, id: string): Promise<RequestView> {
+		return withRetry(async () => {
+			await this.lazyExpire(id)
+
+			return this.transitionOrConflict({
+				id,
+				customerId,
+				toStatus: 'CONFIRMED',
+				actor: 'CUSTOMER',
+				requireExpired: false,
+				now: new Date(),
+			})
 		})
 	}
 
 	/** Reserved → Cancelled for the owning customer, releasing the reservation. */
-	cancel(customerId: string, id: string): Promise<RequestView> {
-		return this.transitionOrConflict({
-			id,
-			customerId,
-			toStatus: 'CANCELLED',
-			actor: 'CUSTOMER',
-			requireExpired: false,
-			now: new Date(),
+	async cancel(customerId: string, id: string): Promise<RequestView> {
+		return withRetry(async () => {
+			await this.lazyExpire(id)
+
+			return this.transitionOrConflict({
+				id,
+				customerId,
+				toStatus: 'CANCELLED',
+				actor: 'CUSTOMER',
+				requireExpired: false,
+				now: new Date(),
+			})
 		})
 	}
 
 	/**
-	 * * Reserved → Expired, only once the deadline has passed. Used by the sweep
-	 * * is compared in SQL against this instance's clock (ADR 0022).
+	 * Reserved → Expired, only once the deadline has passed — the sweep's claim
+	 * and the lazy read's trigger. The deadline is compared in SQL against this
+	 * instance's clock (ADR 0022).
 	 */
 	async expireOne(id: string): Promise<boolean> {
-		const record = await this.applyTransition({
-			id,
-			toStatus: 'EXPIRED',
-			actor: 'SYSTEM',
-			requireExpired: true,
-			now: new Date(),
-		})
+		return withRetry(async () => {
+			const record = await this.applyTransition({
+				id,
+				toStatus: 'EXPIRED',
+				actor: 'SYSTEM',
+				requireExpired: true,
+				now: new Date(),
+			})
 
-		return record !== null
+			return record !== null
+		})
 	}
 
-	/** * Read one request. A stale Reserved row is expired first, best-effort, so */
+	/** Read one request. A stale Reserved row is expired first, best-effort, so the returned status always reflects the deadline. */
 	async get(customerId: string, id: string): Promise<RequestView> {
 		const record = await this.owned(customerId, id)
 
@@ -203,7 +221,7 @@ export class RequestsService {
 		return null
 	}
 
-	/** * Gates 3–6 in one transaction, in the global lock order: the contract row */
+	/** Gates 3–6 in one transaction, in the global lock order: contract row, capacity pools, then the Request rows. */
 	private reserve(context: SubmitContext): Promise<RequestRecord> {
 		const { customerId, input, product, region, hash, ttlSeconds } = context
 
@@ -244,9 +262,11 @@ export class RequestsService {
 				expansion,
 			})
 		}, TX_OPTIONS)
+
+		this.metrics.recordTransition('reserved')
 	}
 
-	/** * A failed submit transaction has already aborted, so a gate outcome is */
+	/** A failed submit transaction has already aborted, so a gate outcome is persisted in a fresh transaction; a lost race replays the winner. */
 	private async recover(context: SubmitContext, error: unknown): Promise<SubmitResult> {
 		const reason = this.rejectionReason(error)
 
@@ -277,6 +297,8 @@ export class RequestsService {
 				}),
 				TX_OPTIONS,
 			)
+
+			this.metrics.recordTransition('rejected')
 
 			return { request: this.toView(record), replayed: false }
 		}
@@ -312,7 +334,7 @@ export class RequestsService {
 		return winner === null ? null : this.replay(winner, context.hash)
 	}
 
-	/** * One transition transaction, in the global lock order: the Request guard */
+	/** One transition transaction, in the global lock order: the Request guard and event first, then the contract row, then the capacity rows. */
 	private async applyTransition(input: TransitionInput): Promise<RequestRecord | null> {
 		return this.prisma.$transaction(async (tx) => {
 			const won = await this.requests.transition(tx, input)
@@ -331,6 +353,8 @@ export class RequestsService {
 
 			return record
 		}, TX_OPTIONS)
+
+		this.metrics.recordTransition(input.toStatus.toLowerCase())
 	}
 
 	/**
@@ -435,6 +459,8 @@ export class RequestsService {
 		if (!this.samePayloadHash(record.payloadHash, hash)) {
 			throw new AppException('IDEMPOTENCY_CONFLICT')
 		}
+
+		this.metrics.recordIdempotentReplay()
 
 		return { request: this.toView(record), replayed: true }
 	}

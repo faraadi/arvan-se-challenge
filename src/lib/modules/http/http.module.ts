@@ -14,7 +14,7 @@ import { MetricsModule } from '@/lib/modules/metrics/metrics.module'
 import { RequestLogMiddleware } from '@/lib/middlewares/request-log.middleware'
 import { ResponseEnvelopeInterceptor } from '@/lib/interceptors/response-envelope.interceptor'
 
-/** * Global HTTP concerns: the envelope interceptor, the three exception */
+/** Global HTTP concerns: the envelope interceptor, the three exception filters, and the request-log middleware. */
 @Global()
 @Module({
 	imports: [LoggerModule, MetricsModule],

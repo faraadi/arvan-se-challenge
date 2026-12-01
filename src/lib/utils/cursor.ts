@@ -2,7 +2,7 @@ import { AppException } from '@/lib/utils/app.exception'
 
 import type { CursorPayload } from '@/types/cursor.types'
 
-/** * Opaque keyset cursor for `GET /v1/requests` (docs/design/api.md). The */
+/** Opaque keyset cursor for `GET /v1/requests` (docs/design/api.md): `<createdAt ISO>,<id>`, base64url-encoded. */
 export function encodeCursor(payload: CursorPayload): string {
 	const raw = `${payload.createdAt.toISOString()},${payload.id}`
 

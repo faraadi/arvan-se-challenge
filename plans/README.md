@@ -16,5 +16,6 @@ Task-specific, executable plans in the AGENTS.md §13 format. Sequenced: each pl
 | 006 | [Expiry worker & recovery](006-expiry-worker.md) | worker_lock lease, claim loop, backlog drain, redundant-run tests | DONE |
 | 007 | [API layer](007-api-layer.md) | all 9 endpoints with DTOs + OpenAPI, dual pagination, e2e journey | DONE (2026-12-01) |
 | 008 | [Finalization](008-finalization.md) | convention hardening: nine code conventions + lint guardrails, Scalar API reference, root README quickstart, full CI chain, evaluator walkthrough | DONE (2026-12-01) |
+| 009 | [Pre-submission fixes](009-pre-submission-fixes.md) | sweep poison-row + missing-lease resilience, strict post-deadline confirm/cancel, comment repair, dead-metrics cleanup, ADR-0023 accept + ADR-0024, hygiene batch | DONE |
 
 Time budget (owner-set): **3–4 hours total**; plans are sized for ~25–30 minutes each. Plans 005 and 007 are the heaviest — their internal phases are sized so sub-agents can take one phase each, giving a built-in verification layer.

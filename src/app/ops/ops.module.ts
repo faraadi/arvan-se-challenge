@@ -20,7 +20,7 @@ import { THROTTLE_BUCKET } from '@/app/ops/decorators/throttle-bucket.decorator'
 
 const THROTTLE_TTL_MS = 60_000
 
-/** * In-memory bucket key for a request: the SHA-256 of the presented Bearer */
+/** In-memory bucket key: the SHA-256 of the presented Bearer token, or `req.ip` when no token is present. */
 const getTracker: ThrottlerGetTrackerFunction = (req): string => {
 	const { headers, ip } = req as {
 		headers?: Record<string, unknown>
@@ -38,7 +38,7 @@ const getTracker: ThrottlerGetTrackerFunction = (req): string => {
 	return typeof ip === 'string' ? ip : 'unknown'
 }
 
-/** * Throttler v6 stores each named bucket's limit at `THROTTLER:LIMIT<name>` on */
+/** Throttler v6 stores each named bucket's limit at `THROTTLER:LIMIT<name>` on the handler or controller; the marker below gates that. */
 function skipUnlessDeclared(name: string): ThrottlerSkipIfFunction {
 	return (context: ExecutionContext): boolean => {
 		// The route's `@ThrottleBucket(name)` marker is the only declaration;
@@ -73,7 +73,7 @@ function buildThrottlerOptions(configService: ConfigService): ThrottlerModuleOpt
 	]
 }
 
-/** * Ops surface: liveness, readiness, and Prometheus metrics, plus the global */
+/** Ops surface: liveness, readiness, Prometheus metrics, plus the global throttler guard. */
 @Module({
 	imports: [
 		PrismaModule,

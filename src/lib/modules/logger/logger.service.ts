@@ -18,8 +18,8 @@ const TEST_ENV = process.env.VITEST === 'true'
 	|| process.env.NODE_ENV === 'test'
 
 /**
- * * Structured JSON logger built on pino. The line shape is pinned by
- * * docs/design/observability.md and ADR 0016: `requestId?`, `timestamp` (ISO),
+ * Structured JSON logger built on pino. The line shape is pinned by
+ * docs/design/observability.md and ADR 0016.
  */
 export class LoggerService {
 	private readonly logger: PinoLogger<'http'>

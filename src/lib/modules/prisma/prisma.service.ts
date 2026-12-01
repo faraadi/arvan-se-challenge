@@ -3,7 +3,7 @@ import { Injectable, type OnModuleDestroy, type OnModuleInit } from '@nestjs/com
 
 import { LoggerService } from '@/lib/modules/logger/logger.service'
 
-/** * The application's Prisma client. Connection is attempted on module init; a */
+/** The application's Prisma client. Connection is attempted on module init; a failure is logged, not rethrown — `/readyz` owns the verdict. */
 @Injectable()
 export class PrismaService extends PrismaClient implements OnModuleInit, OnModuleDestroy {
 	constructor(private readonly logger: LoggerService) {

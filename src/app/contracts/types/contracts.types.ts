@@ -5,7 +5,7 @@ export interface ContractUsage {
 	qty: bigint
 }
 
-/** * The contract knobs and maintained usage counters, as read back after an */
+/** The contract knobs and maintained usage counters, as read back after the increment. */
 export interface ContractRow {
 	ceiling: bigint
 	maxPerCustomer: number | null

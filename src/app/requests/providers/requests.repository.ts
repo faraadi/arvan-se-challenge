@@ -104,8 +104,9 @@ function listWhere(customerId: string, filters: RequestFilters): Prisma.RequestW
 }
 
 /**
- * * The transition guard. A Request leaves Reserved at most once: the id scopes
- * * is application-supplied by owner decision (ADR 0022).
+ * The transition guard. A Request leaves Reserved at most once: the id scopes
+ * the row, the status preconditions the move, and the expiry comparison uses
+ * the application-supplied reference instant (ADR 0022).
  */
 function transitionWhere(input: TransitionInput): Prisma.RequestWhereInput {
 	const where: Prisma.RequestWhereInput = { id: input.id, status: 'RESERVED' }
@@ -131,7 +132,7 @@ function cursorAnchor(cursor: CursorPayload): Prisma.RequestWhereInput {
 	}
 }
 
-/** * The only data-access point for `requests`, `request_resources`, and */
+/** The only data-access point for `requests`, `request_resources`, and `request_events`. */
 @Injectable()
 export class RequestsRepository {
 	constructor(
@@ -217,7 +218,7 @@ export class RequestsRepository {
 			.then(toRecord)
 	}
 
-	/** * The status-preconditioned guard: count 1 wins the transition, count 0 is a */
+	/** The status-preconditioned guard: count 1 wins the transition, count 0 loses it. */
 	async transition(tx: Prisma.TransactionClient, input: TransitionInput): Promise<boolean> {
 		const { count } = await tx.request.updateMany({
 			where: transitionWhere(input),

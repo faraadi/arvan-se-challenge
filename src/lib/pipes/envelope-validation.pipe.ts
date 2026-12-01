@@ -5,8 +5,8 @@ import { AppException } from '@/lib/utils/app.exception'
 import type { ArgumentMetadata, PipeTransform } from '@nestjs/common'
 
 /**
- * * The single validation boundary — the stock `ValidationPipe` retyped onto
- * * the envelope's boundary codes (docs/design/api.md).
+ * The single validation boundary: the stock `ValidationPipe` retyped so its
+ * rejections carry the envelope's boundary codes (docs/design/api.md).
  */
 @Injectable()
 export class EnvelopeValidationPipe extends ValidationPipe implements PipeTransform {

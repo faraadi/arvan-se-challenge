@@ -29,9 +29,8 @@ describe('MetricsService', () => {
 		metrics.recordSweepCycle('skipped')
 		metrics.recordSweepExpired()
 		metrics.recordSweepNoop()
+		metrics.recordSweepPoison()
 		metrics.markSweepRun(1_700_000_000)
-		metrics.setDrift('capacity', 0)
-		metrics.setDbPoolConnections('active', 3)
 
 		const text = await metrics.getMetrics()
 
@@ -51,10 +50,7 @@ describe('MetricsService', () => {
 		expect(text).toContain('sweep_expired_total')
 		expect(text).toContain('sweep_noop_total')
 		expect(text).toContain('sweep_last_run_timestamp_seconds')
-		expect(text).toContain('reconciliation_drift')
-		expect(text).toContain('check="capacity"')
-		expect(text).toContain('db_pool_connections')
-		expect(text).toContain('state="active"')
+		expect(text).toContain('sweep_poison_total')
 	})
 
 	it('supports count overrides for sweep counters', async () => {

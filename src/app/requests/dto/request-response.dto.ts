@@ -1,6 +1,6 @@
 import { Expose, Transform } from 'class-transformer'
 
-/** * Wire shape of one Request (ADR 0021, docs/design/api.md). Exactly these nine */
+/** Wire shape of one Request (ADR 0021, docs/design/api.md): exactly these nine fields exist on the wire. */
 export class RequestResponseDto {
 	@Expose()
 	id: string

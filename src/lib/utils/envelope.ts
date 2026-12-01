@@ -1,6 +1,6 @@
 /**
- * * The single response envelope carried by every API response — success and
- * * error, every status code (ADR 0015, docs/design/api.md). These helpers are
+ * The single response envelope carried by every API response — success and
+ * error, every status code (ADR 0015, docs/design/api.md).
  */
 import type { Envelope } from '@/types/envelope.types'
 
@@ -20,10 +20,10 @@ export function errorEnvelope(
 	return { data, meta, ok: false, message, error: code }
 }
 
-/** * Brand for the internal controller-result carrier `MetaResult`. A symbol key */
+/** Brand for the internal controller-result carrier `MetaResult`: a symbol key cannot collide with payload objects. */
 const META_RESULT = Symbol('meta-result')
 
-/** * A controller's way to attach pagination/advisory `meta` without building the */
+/** A controller's way to attach pagination/advisory `meta` without building the wire envelope itself. */
 export interface MetaResult<T> {
 	data: T
 	meta: Record<string, unknown>

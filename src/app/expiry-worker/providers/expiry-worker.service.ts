@@ -11,8 +11,9 @@ import { SWEEP_NAME, sweepIntervalMs } from '@/app/expiry-worker/expiry-worker.c
 import type { SweepCycleOutcome } from '@/app/expiry-worker/types/expiry-worker.types'
 
 /**
- * * The periodic expiry sweep. Each cycle first takes the `worker_lock` lease as
- * * The lease is ownership, not correctness (ADR 0014): a duplicate cycle is a
+ * The periodic expiry sweep. Each cycle first takes the `worker_lock` lease as
+ * the cross-instance single-executor gate. The lease is ownership, not
+ * correctness (ADR 0014): a duplicate cycle is a guarded no-op per request.
  */
 @Injectable()
 export class ExpiryWorkerService {
@@ -24,11 +25,19 @@ export class ExpiryWorkerService {
 		@Inject(ConfigService) private readonly configService: ConfigService,
 	) {}
 
-	/** * One cycle: lease, then the claim loop, then metrics. A failed expiry ends */
+	/** One cycle: lease, then the claim loop, then metrics. */
 	async runCycle(): Promise<SweepCycleOutcome> {
 		const startedAt = Date.now()
 		const now = new Date()
 		const leaseUntil = new Date(now.getTime() + this.configService.getOrThrow<number>('reservations.sweepLeaseMs'))
+
+		// Create-if-missing: the sweep must not die without its seed row (plan
+		// 009, C2). The CAS below still only wins against a fully idle lease.
+		await this.prisma.workerLock.upsert({
+			where: { name: SWEEP_NAME },
+			create: { name: SWEEP_NAME, lockedUntil: new Date(0) },
+			update: {},
+		})
 
 		const lease = await this.prisma.workerLock.updateMany({
 			where: { name: SWEEP_NAME, lockedUntil: { lte: now } },
@@ -52,7 +61,7 @@ export class ExpiryWorkerService {
 		}
 	}
 
-	/** * The claim loop. Candidate ids already attempted in this cycle are skipped */
+	/** The claim loop. Candidate ids already attempted in this cycle are skipped in the query itself. */
 	private async drainExpired(now: Date, startedAt: number): Promise<SweepCycleOutcome> {
 		const attempted = new Set<string>()
 
@@ -60,8 +69,15 @@ export class ExpiryWorkerService {
 		let sawCandidate = false
 
 		for (;;) {
+			// Already-attempted ids are excluded in the query itself: a poison
+			// row would otherwise be the first candidate forever and starve the
+			// rest of the queue (plan 009, C1).
 			const candidate = await this.prisma.request.findFirst({
-				where: { status: 'RESERVED', expiry: { lte: now } },
+				where: {
+					status: 'RESERVED',
+					expiry: { lte: now },
+					...(attempted.size > 0 ? { id: { notIn: [...attempted] } } : {}),
+				},
 				orderBy: [{ expiry: 'asc' }, { id: 'asc' }],
 				select: { id: true },
 			})
@@ -83,19 +99,13 @@ export class ExpiryWorkerService {
 				}
 			}
 			catch (error) {
-				// A poison row stops this cycle but must not kill the scheduler;
-				// whatever expired before the failure is still accounted for.
-				if (expired > 0) {
-					this.metrics.recordSweepExpired(expired)
-				}
-
-				this.logger.error('Expiry sweep stopped on a failed request expiry', ExpiryWorkerService.name, {
+				// Skip-and-continue: one poison row re-fails alone every cycle;
+				// the rest of the queue drains (plan 009, C1).
+				this.metrics.recordSweepPoison()
+				this.logger.warn('Expiry sweep skipped a failing candidate', ExpiryWorkerService.name, {
 					error: error instanceof Error ? error.message : String(error),
-					expired,
 					requestId: candidate.id,
 				})
-
-				return { result: 'run', expired }
 			}
 		}
 
@@ -115,7 +125,7 @@ export class ExpiryWorkerService {
 		return { result: 'run', expired }
 	}
 
-	/** * Hands the lease back, conditionally on still holding this very deadline: if */
+	/** Hands the lease back, conditionally on still holding this very deadline: a takeover instance never gets its lease revoked. */
 	private async releaseLease(leaseUntil: Date): Promise<void> {
 		try {
 			await this.prisma.workerLock.updateMany({

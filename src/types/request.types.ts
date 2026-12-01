@@ -9,7 +9,7 @@ export interface RequestCustomer {
 	name?: string
 }
 
-/** * Express `Request` extended with the request-scoped correlation id and the */
+/** Express `Request` extended with the correlation id and the resolved customer. */
 export interface AuthenticatedRequest extends Request {
 	requestId?: string
 	customer?: RequestCustomer

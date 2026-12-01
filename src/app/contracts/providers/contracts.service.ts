@@ -13,7 +13,7 @@ function hashApiKey(rawKey: string): string {
 	return createHash('sha256').update(rawKey).digest('hex')
 }
 
-/** * Owns the customer identity and contract use cases. Authentication hashes the */
+/** Owns the customer identity and contract use cases. Authentication hashes the presented key exactly once and looks up the digest. */
 @Injectable()
 export class ContractsService implements CustomerResolver {
 	constructor(
@@ -30,7 +30,7 @@ export class ContractsService implements CustomerResolver {
 		return this.contracts.findByApiKeyHash(apiKeyHash)
 	}
 
-	/** * Submit gates 3 + 5: increment the contract usage row, verify the ceiling, */
+	/** Submit gates 3 + 5: increment the contract usage row (taking its lock), verify the ceiling by read-back. */
 	reserveContract(tx: Prisma.TransactionClient, usage: ContractUsage): Promise<ContractRow> {
 		return this.contracts.reserve(tx, usage)
 	}

@@ -97,8 +97,8 @@ export interface CreateReservedInput {
 }
 
 /**
- * * One status-preconditioned transition out of Reserved. `requireExpired` adds
- * * by owner decision (ADR 0022) because application access is ORM-only.
+ * One status-preconditioned transition out of Reserved. `requireExpired` adds
+ * the `expiry ≤ now` guard; `now` is application-supplied (ADR 0022).
  */
 export interface TransitionInput {
 	id: string

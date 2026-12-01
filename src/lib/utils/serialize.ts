@@ -2,7 +2,7 @@ import { plainToInstance } from 'class-transformer'
 
 import type { ClassConstructor } from 'class-transformer'
 
-/** * The single class-transformer boundary (ADR 0021). `excludeExtraneousValues` */
+/** The single class-transformer boundary (ADR 0021). `excludeExtraneousValues` is set here and nowhere else. */
 export function serialize<T>(dto: ClassConstructor<T>, input: readonly unknown[]): T[]
 export function serialize<T>(dto: ClassConstructor<T>, input: unknown): T
 export function serialize<T>(dto: ClassConstructor<T>, input: unknown): T | T[] {

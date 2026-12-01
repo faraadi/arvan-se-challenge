@@ -30,7 +30,10 @@ interface CandidateQueryInput {
 }
 
 interface PrismaMock {
-	workerLock: { updateMany: Mock<(input: LeaseUpdateInput) => Promise<{ count: number }>> }
+	workerLock: {
+		updateMany: Mock<(input: LeaseUpdateInput) => Promise<{ count: number }>>
+		upsert: Mock<(input: unknown) => Promise<unknown>>
+	}
 	request: { findFirst: Mock<(input: CandidateQueryInput) => Promise<{ id: string } | null>> }
 }
 
@@ -42,6 +45,7 @@ interface MetricsServiceMock {
 	recordSweepCycle: Mock<(result: 'run' | 'skipped') => void>
 	recordSweepExpired: Mock<(count?: number) => void>
 	recordSweepNoop: Mock<(count?: number) => void>
+	recordSweepPoison: Mock<(count?: number) => void>
 	markSweepRun: Mock<(timestamp?: number) => void>
 }
 
@@ -66,7 +70,7 @@ interface ServiceFixture {
 
 async function createFixture(): Promise<ServiceFixture> {
 	const prisma: PrismaMock = {
-		workerLock: { updateMany: vi.fn() },
+		workerLock: { updateMany: vi.fn(), upsert: vi.fn() },
 		request: { findFirst: vi.fn() },
 	}
 	const requests: RequestsServiceMock = { expireOne: vi.fn() }
@@ -74,6 +78,7 @@ async function createFixture(): Promise<ServiceFixture> {
 		recordSweepCycle: vi.fn(),
 		recordSweepExpired: vi.fn(),
 		recordSweepNoop: vi.fn(),
+		recordSweepPoison: vi.fn(),
 		markSweepRun: vi.fn(),
 	}
 	const logger: LoggerServiceMock = { info: vi.fn(), warn: vi.fn(), error: vi.fn() }
@@ -87,6 +92,7 @@ async function createFixture(): Promise<ServiceFixture> {
 		}),
 	}
 
+	prisma.workerLock.upsert.mockResolvedValue({})
 	prisma.workerLock.updateMany.mockResolvedValue({ count: 1 })
 	prisma.request.findFirst.mockResolvedValue(null)
 
@@ -222,6 +228,7 @@ describe('ExpiryWorkerService', () => {
 		})
 
 		it('releases the lease even when a request expiry throws', async () => {
+			fixture.prisma.request.findFirst.mockResolvedValue(null)
 			fixture.prisma.request.findFirst.mockResolvedValueOnce({ id: 'request-1' })
 			fixture.requests.expireOne.mockRejectedValueOnce(new Error('poison row'))
 
@@ -231,7 +238,13 @@ describe('ExpiryWorkerService', () => {
 			expect(fixture.prisma.workerLock.updateMany).toHaveBeenCalledTimes(2)
 			expect(fixture.prisma.workerLock.updateMany.mock.calls[1]?.[0].data)
 				.toEqual({ lockedUntil: new Date(0) })
-			expect(fixture.logger.warn).not.toHaveBeenCalled()
+			// The poison row is skipped with a warn, never an error (plan 009, C1).
+			expect(fixture.logger.warn).toHaveBeenCalledWith(
+				expect.stringContaining('skipped a failing candidate'),
+				ExpiryWorkerService.name,
+				expect.objectContaining({ requestId: 'request-1', error: 'poison row' }),
+			)
+			expect(fixture.metrics.recordSweepPoison).toHaveBeenCalledOnce()
 		})
 
 		it('logs a failed release without masking the cycle outcome', async () => {
@@ -251,10 +264,13 @@ describe('ExpiryWorkerService', () => {
 			expect(fixture.logger.error).not.toHaveBeenCalled()
 		})
 
-		it('stops the claim loop and logs when a request expiry throws', async () => {
+		it('skips a poison candidate with a warn and keeps draining the queue', async () => {
+			// Skip-and-continue (plan 009, C1): the failing candidate alone
+			// re-fails next cycle; the queue behind it still drains.
 			fixture.prisma.request.findFirst
 				.mockResolvedValueOnce({ id: 'request-1' })
 				.mockResolvedValueOnce({ id: 'request-2' })
+				.mockResolvedValueOnce(null)
 			fixture.requests.expireOne
 				.mockResolvedValueOnce(true)
 				.mockRejectedValueOnce(new Error('poison row'))
@@ -263,14 +279,15 @@ describe('ExpiryWorkerService', () => {
 
 			expect(outcome).toEqual({ result: 'run', expired: 1 })
 			expect(fixture.requests.expireOne).toHaveBeenCalledTimes(2)
-			expect(fixture.prisma.request.findFirst).toHaveBeenCalledTimes(2)
+			expect(fixture.metrics.recordSweepPoison).toHaveBeenCalledOnce()
 			expect(fixture.metrics.recordSweepExpired).toHaveBeenCalledWith(1)
-			expect(fixture.metrics.markSweepRun).not.toHaveBeenCalled()
-			expect(fixture.logger.error).toHaveBeenCalledWith(
-				expect.any(String),
+			expect(fixture.metrics.markSweepRun).toHaveBeenCalledOnce()
+			expect(fixture.logger.warn).toHaveBeenCalledWith(
+				expect.stringContaining('skipped a failing candidate'),
 				ExpiryWorkerService.name,
-				expect.objectContaining({ expired: 1, requestId: 'request-2' }),
+				expect.objectContaining({ requestId: 'request-2', error: 'poison row' }),
 			)
+			expect(fixture.logger.error).not.toHaveBeenCalled()
 		})
 	})
 
