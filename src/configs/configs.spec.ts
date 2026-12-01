@@ -11,7 +11,6 @@ const KEYS = [
 	'TEST_DATABASE_URL',
 	'PORT',
 	'RESERVATION_DEFAULT_TTL_SECONDS',
-	'SWEEP_INTERVAL_SECONDS',
 	'SWEEP_LEASE_MS',
 	'LOG_LEVEL',
 	'LOG_DIR',
@@ -69,7 +68,6 @@ describe('config factories', () => {
 		expect(appConfig()).toEqual({ port: 3000 })
 		expect(reservationsConfig()).toEqual({
 			defaultTtlSeconds: 900,
-			sweepIntervalSeconds: 30,
 			sweepLeaseMs: 60000,
 		})
 		expect(loggingConfig()).toEqual({
@@ -86,13 +84,11 @@ describe('config factories', () => {
 
 	it('parses explicit values', () => {
 		process.env.PORT = '8080'
-		process.env.SWEEP_INTERVAL_SECONDS = '5'
 		process.env.SWEEP_LEASE_MS = '1000'
 		process.env.LOG_LEVEL = 'http'
 		expect(appConfig()).toEqual({ port: 8080 })
 		expect(reservationsConfig()).toEqual({
 			defaultTtlSeconds: 900,
-			sweepIntervalSeconds: 5,
 			sweepLeaseMs: 1000,
 		})
 		expect(loggingConfig().level).toBe('http')

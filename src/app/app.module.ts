@@ -12,6 +12,7 @@ import { LoggerModule } from '@/lib/modules/logger/logger.module'
 import { PrismaModule } from '@/lib/modules/prisma/prisma.module'
 import { ContractsModule } from '@/app/contracts/contracts.module'
 import { MetricsModule } from '@/lib/modules/metrics/metrics.module'
+import { ExpiryWorkerModule } from '@/app/expiry-worker/expiry-worker.module'
 import {
 	appConfig,
 	databaseConfig,
@@ -50,6 +51,7 @@ import {
 		CatalogModule,
 		CapacityModule,
 		ContractsModule,
+		ExpiryWorkerModule,
 	],
 })
 export class AppModule {}

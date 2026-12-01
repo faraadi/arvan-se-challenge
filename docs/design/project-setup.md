@@ -36,7 +36,6 @@ Migrations run as a **separate step, never inside an application instance** — 
 | `DATABASE_URL` / `TEST_DATABASE_URL` | Postgres connections | — |
 | `PORT` | HTTP listen port | 3000 |
 | `RESERVATION_DEFAULT_TTL_SECONDS` | Reservation TTL default | 900 |
-| `SWEEP_INTERVAL_SECONDS` | sweep cadence | 30 |
 | `SWEEP_LEASE_MS` | sweep single-executor lease | 60000 |
 | `LOG_LEVEL` | pino level | info |
 | `LOG_DIR` / `LOG_RETENTION_DAYS` | rotating log files | logs / 14 |

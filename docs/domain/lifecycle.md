@@ -55,7 +55,7 @@ There is no Failed status ([ADR 0007](../decisions/0007-single-transaction-reque
 ### Expiry
 
 - Reservation TTL: system default from configuration (default **15 minutes**); optional per-request override **downward only** (`reservationTtlSeconds ≤ default`).
-- Enforced two ways with the same status-preconditioned transition — **lazy check on read** and **periodic sweep** by the expiration worker — so enforcement is safe with multiple instances and after restarts.
+- Enforced two ways with the same status-preconditioned transition — **lazy check on read** and **periodic sweep** by the expiration worker (fixed 30-second cadence) — so enforcement is safe with multiple instances and after restarts.
 - Expired Requests remain queryable forever (history requirement), and a customer can resubmit the same terms as a new Request under a new **Idempotency Key** — losing a Reservation costs one documented API operation, never a lost history.
 
 ## Reservation mechanics

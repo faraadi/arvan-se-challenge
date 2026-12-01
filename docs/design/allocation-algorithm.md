@@ -31,7 +31,7 @@ A periodic worker gated by the **`worker_lock` lease** ([ADR 0014](../decisions/
 
 1. **Lease.** CAS on the lease row: updateMany where `name = 'sweep'` and `lockedUntil ≤ now` → set `lockedUntil = now + lease`. Count 0 → another instance holds the lease; skip the cycle. A dead instance's lease simply expires — the next cycle takes over. No advisory locks, no process-local flags (AGENTS.md §7.5).
 2. **Claim loop.** Repeat: select one candidate (status Reserved, expiry ≤ now, take 1), run the Expire transition in its own short transaction, commit. No candidate → end. Locks are held per request only, so live traffic is never blocked behind a batch.
-3. **Schedule.** A short interval from configuration (default 30 seconds). Missed or overlapping runs are harmless (invariant 12); after downtime the same loop drains the backlog with true deadlines ([lifecycle](../domain/lifecycle.md)).
+3. **Schedule.** A fixed 30-second interval (`@Interval` in the worker; the cadence is a hardcoded owner decision, 2026-12-01 — it is not runtime-configurable). Missed or overlapping runs are harmless (invariant 12); after downtime the same loop drains the backlog with true deadlines ([lifecycle](../domain/lifecycle.md)).
 
 The lazy expiry on read is the same status-preconditioned transition, run inline and best-effort.
 
