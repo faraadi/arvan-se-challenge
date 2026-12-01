@@ -6,8 +6,11 @@ import { AcceptLanguageResolver, I18nJsonLoader, I18nModule } from 'nestjs-i18n'
 
 import { OpsModule } from '@/app/ops/ops.module'
 import { HttpModule } from '@/lib/modules/http/http.module'
+import { CatalogModule } from '@/app/catalog/catalog.module'
+import { CapacityModule } from '@/app/capacity/capacity.module'
 import { LoggerModule } from '@/lib/modules/logger/logger.module'
 import { PrismaModule } from '@/lib/modules/prisma/prisma.module'
+import { ContractsModule } from '@/app/contracts/contracts.module'
 import { MetricsModule } from '@/lib/modules/metrics/metrics.module'
 import {
 	appConfig,
@@ -44,6 +47,9 @@ import {
 		MetricsModule,
 		HttpModule,
 		OpsModule,
+		CatalogModule,
+		CapacityModule,
+		ContractsModule,
 	],
 })
 export class AppModule {}
