@@ -481,6 +481,7 @@ export class RequestsController {
 			+ 'customer — one row per lifecycle transition, oldest first, with '
 			+ 'the actor (`CUSTOMER` | `SYSTEM`) and the statuses before/after. '
 			+ 'Foreign or unknown ids return 404 `NOT_FOUND` — no existence leak.',
+		tags: ['Request Events'],
 	})
 	@ApiParam({
 		name: 'id',
