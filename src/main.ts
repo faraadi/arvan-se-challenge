@@ -32,6 +32,7 @@ export function configureOpenApi(app: INestApplication): OpenAPIObject {
 			+ 'response — success or error — carries the '
 			+ '`{ data, meta, ok, message?, error? }` envelope (ADR 0015).',
 		)
+		.addBearerAuth()
 		.setVersion('1.0.0')
 		.build()
 
