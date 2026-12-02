@@ -59,12 +59,12 @@ import type { RequestFilters, RequestListPagination } from '@/app/requests/types
  * design; foreign or unknown ids surface as `404 NOT_FOUND`, never a 403
  * (ADR 0015).
  */
+@ApiTags('Requests')
 @UseGuards(AuthGuard)
 @Controller('requests')
 export class RequestsController {
 	constructor(private readonly requests: RequestsService) {}
 
-	@ApiTags('Requests')
 	@ApiOperation({
 		summary: 'Submit a capacity request',
 		description:
@@ -264,7 +264,6 @@ export class RequestsController {
 		return serialize(RequestResponseDto, result.request)
 	}
 
-	@ApiTags('Requests')
 	@ApiOperation({
 		summary: 'List the requests of the calling customer',
 		description:
@@ -284,7 +283,6 @@ export class RequestsController {
 		description:
 			'Cursor mode: opaque keyset anchor of the last row (base64url of '
 			+ '`createdAt,id`).',
-		example: NEXT_CURSOR_EXAMPLE,
 	})
 	@ApiQuery({
 		name: 'since',
@@ -412,7 +410,6 @@ export class RequestsController {
 		return withMeta(serialize(RequestResponseDto, result.items), meta)
 	}
 
-	@ApiTags('Requests')
 	@ApiOperation({
 		summary: 'Fetch one request',
 		description:
@@ -427,7 +424,6 @@ export class RequestsController {
 		required: true,
 		type: String,
 		description: 'Opaque request id (a uuid in the schema, never format-validated).',
-		example: '7c9e6679-7425-40de-944b-e07fc1f90ae7',
 	})
 	@ApiOkResponse({
 		type: RequestResponseDto,
@@ -478,7 +474,6 @@ export class RequestsController {
 		return serialize(RequestResponseDto, await this.requests.get(customer.id, id))
 	}
 
-	@ApiTags('Request Events')
 	@ApiOperation({
 		summary: 'Read the event timeline of one request',
 		description:
@@ -492,7 +487,6 @@ export class RequestsController {
 		required: true,
 		type: String,
 		description: 'Opaque request id (a uuid in the schema, never format-validated).',
-		example: '7c9e6679-7425-40de-944b-e07fc1f90ae7',
 	})
 	@ApiOkResponse({
 		isArray: true,
@@ -564,7 +558,6 @@ export class RequestsController {
 		return serialize(RequestEventResponseDto, await this.requests.events(customer.id, id))
 	}
 
-	@ApiTags('Requests')
 	@ApiOperation({
 		summary: 'Confirm a Reserved request',
 		description:
@@ -580,7 +573,6 @@ export class RequestsController {
 		required: true,
 		type: String,
 		description: 'Opaque request id (a uuid in the schema, never format-validated).',
-		example: '7c9e6679-7425-40de-944b-e07fc1f90ae7',
 	})
 	@ApiOkResponse({
 		type: RequestResponseDto,
@@ -638,7 +630,6 @@ export class RequestsController {
 		return serialize(RequestResponseDto, await this.requests.confirm(customer.id, id))
 	}
 
-	@ApiTags('Requests')
 	@ApiOperation({
 		summary: 'Cancel a Reserved request',
 		description:
@@ -654,7 +645,6 @@ export class RequestsController {
 		required: true,
 		type: String,
 		description: 'Opaque request id (a uuid in the schema, never format-validated).',
-		example: '7c9e6679-7425-40de-944b-e07fc1f90ae7',
 	})
 	@ApiOkResponse({
 		type: RequestResponseDto,
