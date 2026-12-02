@@ -291,7 +291,6 @@ export class RequestsController {
 		description:
 			'Cursor mode: RFC 3339 lower bound — only requests created at or '
 			+ 'after this instant.',
-		example: '2026-12-01T09:00:00.000Z',
 	})
 	@ApiQuery({
 		name: 'offset',
